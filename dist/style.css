@@ -1,4 +1,4 @@
-@font-face{font-family:"Mission Brush";src:url("./assets/mission-brush.ttf?v=2") format("truetype");font-weight:400 900;font-display:swap}
+@font-face{font-family:"Mission Brush";src:url("./assets/mission-brush.ttf?v=3") format("truetype");font-weight:400 900;font-display:swap}
 :root{color-scheme:light;--paper:#faf8f2;--card:#fffdf8;--ink:#27271f;--soft:#66665a;--line:#dcd8cc;--orange:#f47e36;--verm:#cd5027;--mono:"Courier New",monospace;--sans:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;--brush:"Mission Brush","Kaiti SC","KaiTi",serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -162,3 +162,61 @@ dialog.showcase { width:min(740px,calc(100% - 28px)); background: #111d2b; color
 @media(max-width:740px){.hero-wash{background:linear-gradient(90deg,#0b1b30cc,#11213750 44%,transparent 73%)}}
 @media(max-width:540px){.hero{background:#101e2f}.hero-art{object-position:76% 48%}.hero-wash{background:linear-gradient(0deg,#101e2f 4%,#101e2f 31%,#101e2feb 39%,#101e2f55 54%,transparent 65%)}.hero h1{letter-spacing:.02em}.hero-embers{bottom:28%}.dojo-frame{aspect-ratio:1.75}.dojo-note{font-size:13px}.dojo-controls .btn{padding-inline:10px}}
 @media(prefers-reduced-motion:reduce){.hero-embers{display:none}}
+
+/* Formation, training points and the sparring desk. */
+.masthead-inner{gap:clamp(20px,3.6vw,62px)}
+.wallet,.sub-action,.trial-link,.squad-pick,.mission-loadout,.match-reward,.upgrade-price span,.result-grant,.shop-message{display:inline-flex;align-items:center;gap:6px}
+.wallet{border:1px solid #d6b678;border-radius:22px;background:#fff0cc;color:#77501e;padding:7px 12px;font-size:13px;min-height:37px;white-space:nowrap}
+.wallet .icon,.account-band .icon,.result-grant .icon{color:#ad6d1a}.wallet strong{font:700 16px var(--mono);color:#493620}
+.player-tools{gap:11px}
+.hero{height:clamp(335px,26vw,388px)}
+.hero h1 em{color:var(--hero-color,#ffc864)}
+.hero[data-fighter=kakashi] .hero-embers i{background:#b0f8ff;box-shadow:0 0 9px #3eaef1}.hero[data-fighter=guy] .hero-embers i{background:#caf495;box-shadow:0 0 9px #67c07e}
+.trial-link{padding:9px 3px;border:0;border-bottom:1px solid #e7dcb263;border-radius:0;background:transparent;color:#fff1ce;font-weight:750;font-size:14px;min-height:42px}
+.trial-link:hover{color:#fff;border-color:#fff}
+.squad{margin-top:28px}.squad .section-heading{margin-bottom:12px}
+.sub-action{background:transparent;border:1px solid #c8c7b6;border-radius:6px;padding:6px 11px;min-height:35px;font-size:13px;font-weight:700;color:#515647}
+.sub-action:hover{background:#f0ecdf}.sub-action .icon{width:16px;height:16px}
+.squad-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.7vw,25px)}
+.squad-card{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:8px;text-align:left;height:90px;padding:9px 12px 9px 36%;padding-left:36%;background:#1c2c32;color:#fff2dd;border:2px solid #586168;border-radius:10px;transition:transform .15s,border-color .15s}
+.squad-card::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(110deg,transparent 20%,var(--fighter-ink) 170%)}
+.squad-card[aria-pressed=true]{border-color:var(--fighter-ink);box-shadow:0 0 0 2px var(--fighter-color) inset}
+.squad-card:hover{transform:translateY(-2px)}
+.squad-card img{position:absolute;z-index:-1;inset:0 auto 0 0;width:40%;height:100%;object-fit:cover;object-position:50% 32%;mask-image:linear-gradient(90deg,#000 65%,transparent)}
+.squad-copy{min-width:0}.squad-copy strong,.squad-copy small{display:block}.squad-copy strong{font-size:clamp(17px,1.55vw,24px);font-weight:820}.squad-copy small{font-size:12px;color:#d7ded3;white-space:nowrap}
+.squad-pick{position:absolute;right:7px;top:7px;font-size:10px;line-height:1.2;color:#dfe4d8;padding:3px 6px;background:#172529ba;border-radius:3px}.squad-card[aria-pressed=true] .squad-pick{color:#352b1c;background:var(--fighter-color)}.squad-pick .icon{width:11px;height:11px}
+.missions{margin-top:26px}
+dialog.wide-panel{width:min(615px,calc(100% - 24px))}
+.account-band{display:flex;justify-content:space-between;align-items:center;padding:11px 15px;background:linear-gradient(105deg,#25343b,#18252f);color:#ffedbf;border-radius:8px}
+.account-band span{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:650}.account-band .icon{color:#ffd078}.account-band strong{font:700 24px/1 var(--mono);color:#ffd280}
+.fighter-tabs,.difficulty-tabs{display:flex;gap:6px}.fighter-tabs button,.difficulty-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;flex:1;border:1px solid #d1cebd;border-radius:6px;background:#f5f2e9;padding:6px 8px;font-size:14px;font-weight:700}
+.fighter-tabs button img{width:32px;height:32px;border:1px solid #928b74;border-radius:50%;object-fit:cover}
+.fighter-tabs button[aria-pressed=true]{color:var(--fighter-ink);border-color:var(--fighter-ink);box-shadow:0 0 0 1px var(--fighter-ink) inset;background:#fffdf1}
+.workshop>.fighter-tabs{margin:14px 0}
+.upgrade-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.upgrade-card{display:flex;flex-direction:column;border:1px solid #c9c6b4;border-radius:8px;padding:13px;background:#fbf9f0}
+.upgrade-title{display:flex;align-items:center;gap:7px}.upgrade-symbol{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:8px;background:#eee3c7;color:var(--fighter-ink)}
+.upgrade-title h3{font-size:17px;line-height:1.3}.upgrade-title small{font-size:11px;color:#686b5b}.upgrade-title>b{margin-left:auto;color:#66725e;font:700 12px var(--mono)}
+.rank-track{display:flex;gap:3px;margin:11px 0}.rank-track i{height:4px;flex:1;transform:skewX(-15deg);background:#dbd8ca}.rank-track i.filled{background:var(--fighter-ink)}
+.upgrade-card p{color:#606554;font-size:14px;line-height:1.55;flex:1}
+.upgrade-price{display:flex;align-items:center;gap:5px;border-top:1px solid #e1ddce;padding:9px 0;margin-top:11px;font-size:12px;color:#606356}.upgrade-price span{margin-left:auto;color:#83551c;font-size:14px;font-weight:700}
+.upgrade-card .btn{width:100%;min-height:40px;padding:6px 5px;font-size:14px}.upgrade-card .btn:disabled{cursor:default;color:#746d5b;border-color:#d3cdbb;background:#eeebdf}
+.earning-guide{padding:10px 0 0;font-size:14px;color:#595e50}.earning-guide summary{cursor:pointer;font-weight:700}.earning-guide p{margin-top:5px}
+.shop-message,.result-grant{padding:8px 11px;border-radius:6px;background:#edf2df;color:#466040;font-size:14px}.shop-message{margin-top:10px}
+.versus-banner{display:flex;align-items:center;justify-content:space-evenly;gap:12px;padding:12px 15px;border:1px solid #546257;border-radius:9px;isolation:isolate;position:relative;overflow:hidden;background:#253a34 url("./assets/duel-arena.webp") center 51%/cover;color:#fff9db}
+.versus-banner::before{content:"";position:absolute;inset:0;background:linear-gradient(95deg,#10222bd6,#14202c53,#16222bd6);z-index:-1}
+.versus-player{display:grid;justify-items:center;line-height:1.35}.versus-player img{width:54px;height:54px;border:2px solid var(--aura);box-shadow:0 1px 9px #15242c;border-radius:50%}.versus-player small{font-size:11px;color:#f3dfbc;margin:3px 0 1px}.versus-player strong{font-size:15px}.versus-banner em{font:bold italic 32px/1 Georgia,serif;color:#ffce76;text-shadow:2px 2px #4f351e}
+.match-field{margin:11px 0}.match-field h3{margin-bottom:5px;font-size:14px}.difficulty-tabs button{min-height:37px}.difficulty-tabs button[aria-pressed=true]{border-color:#775527;color:#4c381c;background:#ffdc9e;box-shadow:inset 0 0 0 1px #a0773a}
+.match-hint,.earn-sources{font-size:13px;color:#666c5c}.match-reward{margin-top:10px;gap:8px;color:#815622;font-size:14px}.match-reward span{color:#68705d;font-size:13px}.arena-setup .dialog-actions{margin-top:13px}
+.result-fighters{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:13px}.result-fighters img{width:40px;height:40px;border-radius:50%;border:1px solid #9d967f}.result-fighters i{margin:0 4px;color:#95763e;font:italic bold 15px Georgia,serif}.result-fighters strong{font-size:14px}
+.result-grant{width:100%;color:#79541c;background:#fff0c9;margin-top:12px}.result-grant span{margin-left:auto;font-size:12px}
+.mission-loadout,.earn-ledger{display:flex;align-items:center;justify-content:space-between;margin-top:12px;color:#606756;font-size:13px}.mission-loadout{justify-content:flex-start}.mission-loadout span{margin-left:auto;display:flex;align-items:center;gap:4px;color:#835820}
+.earn-ledger{margin:9px 0 3px}.earn-sources{margin:0 0 11px!important}.fight-history{display:flex;gap:5px;margin-bottom:14px}.fight-history>span{flex:1;border:1px solid #dedbce;border-radius:5px;text-align:center;background:#f6f3e9;padding:5px}.fight-history b,.fight-history small{display:block;font-size:12px}.fight-history small{color:#686e5d}
+.field-points{position:absolute;z-index:4;right:4%;top:max(87px,11%);display:flex;gap:4px;align-items:center;border:1px solid #edbb69;background:#282d27e8;color:#ffdf80;padding:5px 10px;border-radius:14px;font-weight:700;font-size:14px;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s}.field-points.visible{opacity:1;transform:none}
+@media(max-width:1020px){.masthead-inner{gap:22px}nav{gap:16px}.player-name,.player-divider{display:none}.squad-card{padding-top:14px}.squad-pick{font-size:9px;padding:2px 4px}}
+@media(min-width:541px) and (max-width:760px){.masthead-inner{gap:12px;flex-wrap:wrap;min-height:61px}.brand-text strong{font-size:22px}.brand-icon{width:33px;height:33px}.player-tools{gap:5px}.nav-item{font-size:12px}.wallet{padding:5px 7px}.wallet span{display:none}nav{gap:11px}}
+@media(max-width:740px){.squad-card{height:86px;padding-left:37%}.squad-copy strong{font-size:15px}.squad-copy small{white-space:normal;font-size:11px}.squad-grid{gap:8px}.hero{height:335px}}
+@media(max-width:540px){.masthead-inner{gap:0}.nav-item{min-width:0;flex:1}.player-tools{gap:6px}.wallet{gap:3px;padding:5px 7px;min-height:34px}.wallet strong{font-size:14px}.wallet .icon{width:17px;height:17px}.wallet span{font-size:11px}.hero{height:395px}.hero-actions{gap:7px}.hero-actions .btn{padding:8px 10px}.trial-link{gap:3px;font-size:13px}.hero-wash{background:linear-gradient(0deg,#101e2f 4%,#101e2f 32%,#101e2fe8 42%,#101e2f44 55%,transparent 68%)}.squad{margin-top:21px}.squad .en-label{display:none}.squad .sub-action{font-size:12px;min-height:32px;padding:4px 7px}.squad-grid{gap:7px}.squad-card{height:auto;min-height:110px;text-align:center;display:flex;flex-direction:column;justify-content:flex-end;gap:0;padding:58px 2px 5px;border-radius:8px}.squad-card img{inset:0;width:100%;height:76%;object-position:center 27%;mask-image:linear-gradient(#000 49%,transparent)}.squad-copy strong{font-size:16px}.squad-copy small{font-size:10px}.squad-pick{top:3px;right:3px}.missions{margin-top:23px}.upgrade-grid{gap:7px}.upgrade-card{padding:9px}.upgrade-title{flex-wrap:wrap;gap:4px}.upgrade-symbol{width:26px;height:26px}.upgrade-title h3{font-size:15px}.upgrade-card p{font-size:13px}.upgrade-title>b{font-size:11px}.fighter-tabs button{padding:5px}.fighter-tabs button img{width:27px;height:27px}.dialog-actions .btn{min-width:0;padding-inline:8px}.field-points{top:70px}}
+@media(max-width:355px){.player-tools .player{display:none}.hero-actions{flex-wrap:wrap}.hero-actions .btn{gap:4px;font-size:13px}.trial-link{font-size:12px}.trial-link .icon{display:none}.squad-copy strong{font-size:14px}.upgrade-symbol{display:none}}
+@media(orientation:landscape) and (max-height:535px){.field-points{top:54px}}
+.upgrade-stat{display:flex;gap:2px 5px;align-items:baseline;flex-wrap:wrap;color:#385147}.upgrade-stat small{font-size:11px}.upgrade-stat b{font-size:13px;font-variant-numeric:tabular-nums}

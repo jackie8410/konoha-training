@@ -1,17 +1,28 @@
 import {levelFor, floorAt} from './levels.js';
+import {fighterFor} from '../roster.js?v=3';
 
 const runSpeed=265, gravity=1190;
 const approach=(n,target,amount)=>n<target?Math.min(target,n+amount):Math.max(target,n-amount);
 const bounded=(value,min,max)=>Math.max(min,Math.min(max,value));
 
-export function newRun(mission) {
-  const level=levelFor(mission);
+const techniques={
+  naruto:{speed:515,range:324,bigSpeed:630,bigRange:635,colors:['#9dfff3','#fff2a1','#c8fff0'],pace:1,jump:1},
+  kakashi:{speed:880,range:368,bigSpeed:1060,bigRange:607,colors:['#d8dcff','#8dd8ff','#fafaff'],pace:1.045,jump:1.015},
+  guy:{speed:455,range:146,bigSpeed:565,bigRange:279,colors:['#c5ffab','#f4ffb9','#62e0a7'],pace:1.085,jump:1.045}
+};
+const tier=value=>bounded(Math.floor(Number(value)||0),0,3);
+
+export function newRun(mission,hero='naruto',build={}) {
+  const fighter=fighterFor(hero), techniquesForHero=techniques[fighter.id];
+  const base=levelFor(mission);
+  const level=base.type==='seal'?{...base,intro:'面向发光的封印，使用'+fighter.skill+'点亮它！'}:base;
   return {
-    mission,level,clock:0,elapsed:0,camera:0,flag:-1,collected:0,broken:0,falls:0,
+    mission,level,hero:fighter.id,fighter,technique:techniquesForHero,
+    power:tier(build?.power),gear:tier(build?.gear),clock:0,elapsed:0,camera:0,flag:-1,collected:0,broken:0,falls:0,
     player:{x:70,y:0,vx:0,vy:0,face:1,jumps:0,onGround:true,coyote:.12,stride:0,cast:0,flash:0,squash:0},
     items:level.items.map(([x,y])=>({x,y,got:false})),
     dummies:level.training.map(x=>({x,broken:false})),shots:[],particles:[],
-    cooldown:0,respawning:0,shake:0,result:null,echo:null,
+    cooldown:0,respawning:0,shake:0,result:null,echo:null,lunge:0,lungeDirection:1,
     charge:0,castHeld:0,castArmed:false,wasCasting:false,awakened:false,
     cloak:0,castFlare:0,lighting:.62,manifestations:[],impacts:[],
     surfaces:[...level.ground,...level.ledges],dust:0
@@ -47,25 +58,34 @@ export function cancelCharge(s) {
 
 function cast(s,onEvent,power=0) {
   const p=s.player;
-  p.cast=power?.59:.35;s.cooldown=power?.69:.48;s.castFlare=power?.45:.20;
-  const x=p.x+p.face*39,y=p.y+52;
-  const speed=power?555+power*75:515, lifetime=power?.89+power*.12:.63;
+  p.cast=power?(s.hero==='naruto'?.59:.83):.35;
+  s.cooldown=(power?.69:.48)*(1-s.power*.045);s.castFlare=power?.45:.20;
+  const style=s.technique;
+  const x=p.x+p.face*(s.hero==='guy'?32:39),y=p.y+(s.hero==='guy'?36:52);
+  const speed=power?style.bigSpeed*(.88+power*.12):style.speed;
+  const range=(power?style.bigRange*(.86+power*.14):style.range)*(1+s.power*.12);
+  const lifetime=range/speed;
   let vy=0;
   if(s.level.type==='seal') {
     const ahead=s.items.filter(item=>!item.got && (item.x-x)*p.face>0 && (item.x-x)*p.face<speed*lifetime+5 && Math.abs(item.y-y)<(power?123:88));
     ahead.sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x));
     if(ahead.length)vy=bounded((ahead[0].y-y)*speed/Math.max(25,Math.abs(ahead[0].x-x)),-245,245);
   }
-  s.shots.push({x,y,vy,speed,power,face:p.face,life:lifetime,age:0});
-  burst(s,x,y,'star',power?13:5,['#9dfff3','#fff2a1','#c8fff0'],power?5:3.3);
+  s.shots.push({x,y,vy,speed,power,hero:s.hero,tier:s.power,face:p.face,life:lifetime,age:0,
+    pierce:(s.hero==='kakashi'&&power?1:0)+(s.power>=2?1:0)});
+  if(s.hero==='guy'||s.hero==='kakashi'){
+    s.lunge=s.hero==='guy'?(power?62:27):(power?45:19);
+    s.lungeDirection=p.face;
+  }
+  burst(s,x,y,'star',(power?13:5)+s.power,style.colors,(power?5:3.3)+s.power*.25);
   if(power){
     s.cloak=2.8;s.shake=Math.max(s.shake,.35+power*.35);
-    for(let i=0;i<2;i++){
+    for(let i=0;i<(s.hero==='naruto'?2:0);i++){
       const life=.48+i*.12;
       s.manifestations.push({...p,x:p.x+p.face*(i===0?-28:25),y:p.y+3+i*9,
         age:0,max:life,side:i===0?-1:1,pose:i===0?1:4,cast:0,flash:0,squash:0});
     }
-    for(let i=0;i<3;i++)ring(s,p.x-p.face*(4+i*8),p.y+2+i*2,'#ffd874',16+i*7);
+    for(let i=0;i<3;i++)ring(s,p.x-p.face*(4+i*8),p.y+2+i*2,s.hero==='naruto'?'#ffd874':style.colors[0],16+i*7);
   }
   onEvent(power?'chargedCast':'cast',{power});
 }
@@ -98,10 +118,11 @@ function castInput(s,input,dt,onEvent) {
 
 function impact(s,x,y,shot,onEvent,air=false){
   const {face,power}=shot,life=power?(air?.49:.63):(air?.24:.36);
-  shot.life=0;shot.spent=true;
-  s.impacts.push({x,y,face,power,age:0,life,seed:(s.clock*37+x*.073)%10,air});
+  if(!air&&shot.pierce>0)shot.pierce--;
+  else {shot.life=0;shot.spent=true;}
+  s.impacts.push({x,y,face,power,hero:s.hero,tier:s.power,age:0,life,seed:(s.clock*37+x*.073)%10,air});
   if(!air||power){
-    burst(s,x,y,'star',power?13:7,['#fff5af','#b0fff6','#54d7ff'],power?5:3.8);
+    burst(s,x,y,'star',power?13:7,s.technique.colors,power?5:3.8);
     s.shake=Math.max(s.shake,power?(air?.42:1):.34);
     onEvent('chakraImpact',{power,air});
   }
@@ -112,10 +133,11 @@ function projectiles(s,dt,onEvent) {
     if(shot.life<=0)continue;
     const old=shot.x;
     shot.x+=shot.face*shot.speed*dt;shot.y+=shot.vy*dt;shot.life-=dt;shot.age+=dt;
-    const min=Math.min(old,shot.x)-15, max=Math.max(old,shot.x)+15;
+    const reach=15+s.power*4+(s.hero==='guy'?8:0);
+    const min=Math.min(old,shot.x)-reach, max=Math.max(old,shot.x)+reach;
     if(s.level.type==='seal'){
       for(const item of s.items){
-        if(!item.got && item.x>=min-7 && item.x<=max+7 && Math.abs(item.y-shot.y)<38+shot.power*15){
+        if(!item.got && item.x>=min-7 && item.x<=max+7 && Math.abs(item.y-shot.y)<38+shot.power*15+s.power*4){
           collect(s,item,onEvent);impact(s,item.x,item.y,shot,onEvent);break;
         }
       }
@@ -126,7 +148,7 @@ function projectiles(s,dt,onEvent) {
     }
     for(const prop of s.dummies){
       const base=floorAt(s.level,prop.x);
-      if(prop.broken || prop.x<min-5 || prop.x>max+5 || Math.abs(base+36-shot.y)>37+shot.power*15)continue;
+      if(prop.broken || prop.x<min-5 || prop.x>max+5 || Math.abs(base+36-shot.y)>37+shot.power*15+s.power*4)continue;
       prop.broken=true;s.broken++;
       burst(s,prop.x,base+37,'splinter',14,['#a77c4a','#e3bb79','#826343'],7);
       ring(s,prop.x,base+36,'#adf6eb',21);onEvent('wood');impact(s,prop.x,base+37,shot,onEvent);break;
@@ -139,7 +161,7 @@ function recover(s,v,onEvent) {
   s.falls++;
   const p=s.player, x=s.flag<0?70:s.level.flags[s.flag];
   Object.assign(p,{x,y:floorAt(s.level,x),vx:0,vy:0,face:1,jumps:0,onGround:true,coyote:.12,flash:1.1,cast:0});
-  s.respawning=.28;s.shots.length=0;s.particles.length=0;s.manifestations.length=0;s.impacts.length=0;s.echo=null;s.cloak=0;s.castFlare=0;cancelCharge(s);
+  s.respawning=.28;s.shots.length=0;s.particles.length=0;s.manifestations.length=0;s.impacts.length=0;s.echo=null;s.cloak=0;s.castFlare=0;s.lunge=0;cancelCharge(s);
   s.camera=bounded(x-v.w*.28,0,Math.max(0,s.level.finish+160-v.w));
   ring(s,x,p.y+25,'#e7f1b7',24);onEvent('recover');
 }
@@ -147,14 +169,14 @@ function recover(s,v,onEvent) {
 function motion(s,input,dt,onEvent) {
   const p=s.player;
   const direction=Number(input.right)-Number(input.left);
-  p.vx=approach(p.vx,direction*runSpeed,(direction?1750:2100)*dt);
+  p.vx=approach(p.vx,direction*runSpeed*s.technique.pace*(1+.025*s.gear),(direction?1750:2100)*(1+.11*s.gear)*dt);
   if(direction)p.face=direction;
-  p.coyote=p.onGround?.115:Math.max(0,p.coyote-dt);
+  p.coyote=p.onGround?.115+s.gear*.012:Math.max(0,p.coyote-dt);
   if(input.jump>0){
     input.jump=Math.max(0,input.jump-dt);
     if(p.onGround || p.coyote>0 || p.jumps<2){
       const grounded=p.onGround||p.coyote>0;
-      p.jumps=grounded?1:2;p.vy=grounded?458:404;p.onGround=false;p.coyote=0;input.jump=0;
+      p.jumps=grounded?1:2;p.vy=(grounded?458:404)*s.technique.jump*(1+.035*s.gear);p.onGround=false;p.coyote=0;input.jump=0;
       burst(s,p.x,p.y+4,grounded?'dust':'star',grounded?5:9,grounded?['#d1c7a4','#c2b899']:['#87ded6','#e5fae1'],4.1);
       if(!grounded){
         s.echo={...p,x:p.x-p.face*10,y:p.y-5,life:.34,flash:0,cast:0};
@@ -166,7 +188,9 @@ function motion(s,input,dt,onEvent) {
   }
   castInput(s,input,dt,onEvent);
   const previousY=p.y, wasGrounded=p.onGround, previousV=p.vy;
-  p.x=bounded(p.x+p.vx*dt,14,s.level.finish+45);p.vy-=gravity*dt;p.y+=p.vy*dt;
+  const stride=Math.min(s.lunge,dt*(s.hero==='guy'?420:530));
+  s.lunge-=stride;
+  p.x=bounded(p.x+p.vx*dt+s.lungeDirection*stride,14,s.level.finish+45);p.vy-=gravity*dt;p.y+=p.vy*dt;
   p.onGround=false;
   if(p.vy<=0){
     let surface=-Infinity;

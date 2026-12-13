@@ -1,12 +1,23 @@
 import {floorAt} from './levels.js';
-import {combatArt,hasImage,paintCell,cloakStrength,weather,reactiveLight,auraBehind,auraFront,manifestation,projectile,impactArt} from './vfx.js';
+import {combatArt,hasImage,paintCell,cloakStrength,weather,reactiveLight,auraBehind,auraFront,manifestation,projectile,impactArt} from './vfx.js?v=3';
+import {fighterFor} from '../roster.js?v=3';
 
 const TAU = Math.PI * 2;
 const ink = '#26353a';
 const tileWidth = 1280;
 const tileHeight = 480;
 const mod = (value, size) => ((value % size) + size) % size;
-let ninjaAtlas, propAtlas;
+let propAtlas;
+const fighterAtlases=new Map();
+
+export function fighterSprite(fighter){
+  if(!fighterAtlases.has(fighter.id)){
+    const sprite=new Image();
+    sprite.decoding='async';sprite.src=fighter.sprite;
+    fighterAtlases.set(fighter.id,sprite);
+  }
+  return fighterAtlases.get(fighter.id);
+}
 
 function random(seed) {
   return () => {
@@ -171,7 +182,6 @@ export function makeArt(mission) {
   const theme=['forest','village','waterfall'][mission],backdrop=new Image(),terrain=new Image();
   backdrop.src = new URL('../assets/'+theme+'-scene.webp',import.meta.url).href;
   terrain.src = new URL('../assets/'+theme+'-ground.webp',import.meta.url).href;
-  if(!ninjaAtlas){ninjaAtlas=new Image();ninjaAtlas.src=new URL('../assets/naruto-actions.webp',import.meta.url).href;}
   if(!propAtlas){propAtlas=new Image();propAtlas.src=new URL('../assets/training-props.webp',import.meta.url).href;}
   return {mountains,mid,near,backdrop,terrain,texture:earthTexture(mission),fx:combatArt()};
 }
@@ -442,10 +452,34 @@ function naruto(c,p,t) {
   c.restore();
 }
 
+function standbyFighter(c,p,hero){
+  const mask=hero==='kakashi',skin='#ebbb89',green=mask?'#758369':'#3e824f';
+  c.save();c.translate(p.x,-p.y);c.scale(p.face,1);
+  line(c,-4,-32,-11,-4,mask?'#334453':'#435e40',10);line(c,4,-32,11,-5,green,10);
+  line(c,-11,-4,-6,-3,'#303637',5);line(c,11,-4,17,-3,'#303637',5);
+  polygon(c,[-9,-63,7,-64,12,-35,3,-27,-10,-31,-14,-46],green,ink,2);
+  line(c,7,-55,19,-46,green,7);line(c,19,-46,27,-47,skin,5);
+  oval(c,1,-72,12,13,skin,ink,1.8);
+  if(mask){
+    polygon(c,[-11,-71,-17,-83,-10,-83,-15,-94,-6,-89,-5,-100,1,-91,10,-96,8,-88,16,-85,10,-77],'#d7e3e5',ink);
+    polygon(c,[-12,-74,12,-77,11,-71,-11,-68],'#39516a',ink);
+    polygon(c,[-10,-68,13,-70,10,-61,0,-58,-9,-62],'#384851',ink);
+  }else{
+    oval(c,0,-78,14,10,'#263b32',ink);
+    line(c,-5,-72,2,-70,ink,3.6);line(c,6,-70,11,-71,ink,3.4);
+    line(c,-9,-14,-11,-6,'#e99254',8);line(c,9,-14,11,-6,'#e99254',8);
+  }
+  c.restore();
+}
+
 function drawNinja(c,p,t,options={}) {
   const fx=options.fx, gold=options.gold||0;
-  const normalReady=hasImage(ninjaAtlas), goldReady=hasImage(fx?.goldActions);
-  if(!normalReady && !goldReady && !hasImage(fx?.cells)){naruto(c,p,t);return false;}
+  const fighter=options.fighter||fighterFor('naruto'), isNaruto=fighter.id==='naruto';
+  const atlas=fighterSprite(fighter),normalReady=hasImage(atlas),goldReady=isNaruto&&hasImage(fx?.goldActions);
+  if(!normalReady && !goldReady && (!isNaruto||!hasImage(fx?.cells))){
+    if(isNaruto)naruto(c,p,t);else standbyFighter(c,p,fighter.id);
+    return false;
+  }
   const running=p.onGround&&Math.abs(p.vx)>22;
   const phase=p.stride;
   let pose=0;
@@ -460,7 +494,7 @@ function drawNinja(c,p,t,options={}) {
   const size=106*(options.scale||1);
   c.save();c.translate(p.x,-p.y+bob+.9);c.scale(p.face*sx,sy);
   if(p.flash>0 && Math.floor(p.flash*12)%2===1)c.globalAlpha*=.73;
-  if(options.awakePose && hasImage(fx?.cells)){
+  if(isNaruto && options.awakePose && hasImage(fx?.cells)){
     const sz=size*.99;
     paintCell(c,fx,2,0,sz*(.5-482/512),sz);
   }else{
@@ -470,7 +504,7 @@ function drawNinja(c,p,t,options={}) {
       c.drawImage(sheet,pose*sw,0,sw,sheet.naturalHeight,-size*.5,-size*250/256,size,size);
       c.restore();
     };
-    if(normalReady&&(!goldReady||gold<.99))sprite(ninjaAtlas,1);
+    if(normalReady&&(!goldReady||gold<.99))sprite(atlas,1);
     if(goldReady && (gold>.025||!normalReady))sprite(fx.goldActions,normalReady?gold:1);
     if(!normalReady&&!goldReady)paintCell(c,fx,2,0,size*(.5-482/512),size);
   }
@@ -603,10 +637,10 @@ export function drawScene(c,s,v,art,reduced) {
   auraBehind(c,s,v,art.fx,reduced,floor);
   for(const clone of s.manifestations)manifestation(c,s,clone,art.fx,drawNinja,reduced);
   if(s.echo && !reduced){
-    c.save();c.globalAlpha=Math.min(.58,s.echo.life*1.7);drawNinja(c,s.echo,s.clock,{fx:art.fx,gold:.91});c.restore();
+    c.save();c.globalAlpha=Math.min(.58,s.echo.life*1.7);drawNinja(c,s.echo,s.clock,{fx:art.fx,gold:.91,fighter:s.fighter});c.restore();
   }
   const awakePose=p.onGround && Math.abs(p.vx)<25 && s.clock<.7 && p.cast<.04;
-  drawNinja(c,p,s.clock,{fx:art.fx,gold,awakePose});
+  drawNinja(c,p,s.clock,{fx:art.fx,gold,awakePose,fighter:s.fighter});
   auraFront(c,s,art.fx,reduced);
   for(const shot of s.shots)if(visible(shot.x))projectile(c,shot,s.clock,art.fx,reduced);
   for(const hit of s.impacts)if(visible(hit.x))impactArt(c,hit,art.fx,reduced);

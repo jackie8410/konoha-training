@@ -1,21 +1,25 @@
-import { newRun, step } from './engine.js?v=2';
-import { drawScene } from './art.js?v=2';
-import { missionArt } from './index.js?v=2';
+import { newRun, step } from './engine.js?v=3';
+import { drawScene, fighterSprite } from './art.js?v=3';
+import { missionArt } from './index.js?v=3';
 import { gameSound } from './sound.js?v=2';
+import { fighterFor } from '../roster.js?v=3';
 
 // The dojo runs the same simulation and renderer as a mission, with one practice target.
-function practiceRun(empowered) {
-  const state = newRun(0);
+function practiceRun(empowered,hero,build) {
+  const state = newRun(0,hero,build);
   const ground = [[-150, 1200, 0]];
   state.level = { ...state.level, ground, ledges: [], flags: [], finish: 1160 };
   state.surfaces = ground;
   state.player.x = 114;
   state.items = [];
-  state.dummies = [{ x: empowered ? 515 : 377, broken: false }];
+  const targets = {naruto:[377,515],kakashi:[397,529],guy:[243,361]};
+  state.dummies = [{ x: targets[hero][Number(empowered)], broken: false }];
+  if (empowered) state.cooldown=.42;
   return state;
 }
 
-export function startDojo(container, sound) {
+export function startDojo(container, sound, {hero='naruto',build={},onHit=()=>{}}={}) {
+  const fighter=fighterFor(hero);
   const canvas = container.querySelector('canvas');
   const status = container.querySelector('output');
   const controls = [...container.querySelectorAll('[data-technique]')];
@@ -27,10 +31,18 @@ export function startDojo(container, sound) {
   const events = new AbortController();
   const view = { w:650, h:290, floor:215, scale:1, dpr:1 };
   const input = { left:false, right:false, jump:0, cast:false, castTap:false };
-  let state = practiceRun(true);
+  let state = practiceRun(true,fighter.id,build);
   let frameId = 0, lastFrame = 0, accumulated = 0;
   let empowered = true, castStarted = false, disposed = false;
-  let finishAt = 3, finished = false, releasedAt = null;
+  let finishAt = 3, finished = false, releasedAt = null, credited = false;
+  canvas.setAttribute('aria-label',fighter.name+'在木叶训练场向木桩施展'+fighter.skill);
+  container.dataset.hero=fighter.id;
+  container.style.setProperty('--fighter-color',fighter.color);
+  const cutin=container.querySelector('.dojo-cutin');
+  if(cutin){
+    cutin.textContent=fighter.ultimate;
+    if(fighter.id!=='naruto')container.style.setProperty('--fighter-cutin','url("'+fighter.card+'")');
+  }
 
   function render() {
     const t = releasedAt === null ? 0 : Math.min(1,(state.clock-releasedAt)/.57);
@@ -54,13 +66,14 @@ export function startDojo(container, sound) {
   }
   function cue(name) {
     audio.play(name);
-    if (name === 'chargeStart') status.textContent = '查克拉聚集中';
+    if (name === 'chargeStart') status.textContent = fighter.id==='guy'?'体术蓄力中':'查克拉聚集中';
     if (name === 'chargedCast') {
       releasedAt = state.clock;
-      status.textContent = '大玉螺旋丸！';
+      status.textContent = fighter.ultimate+'！';
       container.classList.add('dojo-unleashed');
     }
     if (name === 'wood') {
+      if(!credited){credited=true;onHit();}
       status.textContent = '命中木桩！';
       container.classList.remove('dojo-unleashed');
       finishAt = state.clock + (empowered ? .19 : .12);
@@ -86,11 +99,11 @@ export function startDojo(container, sound) {
   function replay(full) {
     cancelAnimationFrame(frameId);
     audio.pause(); audio.unlock();
-    empowered = full; castStarted = false; lastFrame = 0; accumulated = 0;
+    empowered = full; castStarted = false; lastFrame = 0; accumulated = 0; credited = false;
     finished = false; releasedAt = null; finishAt = full ? 3 : 1.9; container.classList.remove('dojo-unleashed');
     input.cast = false; input.castTap = false;
-    state = practiceRun(full);
-    status.textContent = full ? '大玉螺旋丸' : '螺旋丸';
+    state = practiceRun(full,fighter.id,build);
+    status.textContent = full ? fighter.ultimate : fighter.skill;
     frameId = requestAnimationFrame(frame);
   }
   for (const button of controls) {
@@ -103,13 +116,14 @@ export function startDojo(container, sound) {
     else if (!disposed && !finished) { lastFrame = 0; frameId = requestAnimationFrame(frame); }
   }, {signal:events.signal});
   resize();
-  const sprites = ['chakra-effects','naruto-chakra-actions','naruto-actions','training-props'].map(name => {
+  const assetNames=fighter.id==='naruto'?['chakra-effects','naruto-chakra-actions','training-props']:['training-props'];
+  const sprites = assetNames.map(name => {
     const image = new Image();
     image.src = new URL('../assets/'+name+'.webp',import.meta.url).href;
     return image;
   });
   let timeout;
-  const loaded = Promise.allSettled([art.backdrop,art.terrain,...sprites].map(image => image.decode()));
+  const loaded = Promise.allSettled([art.backdrop,art.terrain,fighterSprite(fighter),...sprites].map(image => image.decode()));
   const deadline = new Promise(resolve => { timeout = setTimeout(resolve,2500); });
   Promise.race([loaded,deadline]).then(() => {
     clearTimeout(timeout);

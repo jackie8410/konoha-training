@@ -1,10 +1,13 @@
+import {FIGHTERS, DIFFICULTIES, fighterFor} from './roster.js?v=3';
+import {openProgress, REWARDS, missionBonus} from './progress.js?v=3';
+import {uiIcon as icon, squadMarkup, workshopMarkup, arenaMarkup, careerSummary} from './career-ui.js?v=3';
+
 const missions = [
   { name: '森林铃铛', image: 'forest', category: '收集修行', difficulty: '入门', icon: 'bell', color: '#547447', description: '穿过林间树梢，收集金色铃铛。', objective: '沿路收集 8 个铃铛，向右跑到终点。高处的铃铛可以用二段跳够到。' },
   { name: '屋顶卷轴', image: 'village', category: '身法修行', difficulty: '进阶', icon: 'scroll', color: '#a05b38', description: '跃过木叶屋顶，找回散落的卷轴。', objective: '在屋顶之间跳跃，寻找 9 份卷轴。跳到半空，再按一次跳跃，就能越过宽一些的间隔。' },
-  { name: '瀑布试炼', image: 'waterfall', category: '忍术修行', difficulty: '挑战', icon: 'swirl', color: '#39777a', description: '凝聚螺旋丸，点亮瀑布前的封印。', objective: '靠近并面向沿途的 8 枚封印，施放螺旋丸点亮它们，再向右跑到终点。' }
+  { name: '瀑布试炼', image: 'waterfall', category: '忍术修行', difficulty: '挑战', icon: 'swirl', color: '#39777a', description: '施展专属招式，点亮瀑布前的封印。', objective: '靠近并面向沿途的 8 枚封印，用你的专属招式点亮它们，再向右跑到终点。' }
 ];
 const $ = (selector) => document.querySelector(selector);
-const icon = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const img = (mission) => `./assets/${mission.image}.webp`;
 const panel = $('#panel');
 const content = $('#panel-content');
@@ -24,6 +27,23 @@ const records = missions.map((_, index) => {
   if (!row || typeof row !== 'object' || !Number.isFinite(row.time) || !row.runs) return null;
   return { score: limit(row.score, 0, 9999999), stars: limit(row.stars, 0, 3), time: limit(row.time, 0, 999999), runs: limit(row.runs, 1, 999999) };
 });
+const career = await openProgress(records);
+let lastHero = null;
+function syncPlayer(profile) {
+  document.querySelectorAll('[data-balance]').forEach(el=>el.textContent=profile.wallet);
+  if(lastHero===profile.hero)return;
+  lastHero=profile.hero;
+  const f=fighterFor(profile.hero), banner=$('.hero');
+  banner.dataset.fighter=f.id;
+  banner.style.setProperty('--hero-color',f.color);
+  $('.hero-art').src=f.heroArt; $('.hero-art').alt=f.name+'施展'+f.skill;
+  $('#banner-name').textContent=f.name; $('#banner-mode').textContent=f.mode;
+  $('#hero-title').innerHTML=f.title[0]+'<br><em>'+f.title[1]+'</em>';
+  $('.hero-copy p').textContent=f.description;
+  $('.avatar img').src=f.avatar; $('.player-name').textContent=f.name;
+  $('.player').setAttribute('aria-label','查看修行记录和积分');
+  $('#squad-grid').innerHTML=squadMarkup(f.id);
+}
 function save() {
   try { localStorage.setItem(storeKey, JSON.stringify({ sound, records })); }
   catch { persistent = false; }
@@ -80,54 +100,67 @@ let running = false;
 let lastLauncher = null;
 let lobbyScroll = 0;
 let closeDojo = null;
+let panelMode = '', shopHero = career.state.hero, rivalId = career.state.hero==='kakashi'?'naruto':'kakashi', difficulty = 0;
 function stopDojo() {
   closeDojo?.();
   closeDojo = null;
   panel.classList.remove('showcase');
 }
-function openPanel(title, eyebrow, body) {
+function openPanel(title, eyebrow, body,mode='') {
+  const previousScroll=panel.open && mode && mode===panelMode ? panel.scrollTop : 0;
   stopDojo();
+  panelMode=mode;
+  panel.classList.toggle('wide-panel',mode==='shop'||mode==='arena');
   content.innerHTML = `<div class="dialog-top"><div><div class="panel-eyebrow">${eyebrow}</div><h2 id="panel-title">${title}</h2></div><button class="close-button" data-action="close" aria-label="关闭">${icon('cross')}</button></div><div class="dialog-body">${body}</div>`;
   if (!panel.open) panel.showModal();
-  panel.scrollTop = 0;
+  panel.scrollTop = previousScroll;
 }
 function guide() {
+  const f=fighterFor(career.state.hero);
   const tab = (val, symbol, label) => `<button data-guide="${val}" aria-pressed="${guideMode === val}">${icon(symbol)}${label}</button>`;
   const rows = guideMode === 'keys'
-    ? [['左右移动', '<kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd>'], ['跳跃', '<kbd>空格</kbd> 或 <kbd>↑</kbd>，空中再按可二段跳'], ['螺旋丸', '面向目标，轻点 <kbd>J</kbd>'], ['大玉螺旋丸', '按住 <kbd>J</kbd> 约一秒，蓄满自动释放'], ['暂停', '按 <kbd>Esc</kbd> 或点暂停按钮']]
-    : [['左右移动', '用左手按住屏幕左下方的方向键'], ['跳跃', '用右手点跳跃，空中再点一次可二段跳'], ['螺旋丸', '面向目标，轻点右下方的忍术键'], ['大玉螺旋丸', '按住忍术键约一秒，蓄满自动释放'], ['暂停', '点游戏画面右上方的暂停按钮']];
+    ? [['左右移动', '<kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd>'], ['跳跃', '<kbd>空格</kbd> 或 <kbd>↑</kbd>，空中再按可二段跳'], [f.skill, '闯关时轻点 <kbd>J</kbd>，按住约一秒释放奥义'], ['对战练习','<kbd>J</kbd> 体术　<kbd>K</kbd> 忍术　<kbd>L</kbd> 格挡'], ['暂停', '按 <kbd>Esc</kbd> 或点暂停按钮']]
+    : [['左右移动', '按住屏幕左下方的方向键'], ['跳跃', '点跳跃，空中再点一次可二段跳'], [f.skill,'闯关时轻点忍术键，按住约一秒释放奥义'], ['对战练习','点体术近身攻击，点忍术施展专属招式，按住格挡减伤'], ['暂停', '点游戏画面的暂停按钮']];
   openPanel('忍者手册', 'FIELD GUIDE', `<div class="guide-tabs" role="group" aria-label="选择操作方式">${tab('keys', 'keyboard', '键盘')}${tab('touch','phone','触屏')}</div>
     <div>${rows.map(([name, how]) => `<div class="guide-row"><strong>${name}</strong><span>${how}</span></div>`).join('')}</div>
     <div class="objective"><strong>星星怎么拿？</strong>　跑到终点得一星，收集至少一半得两星，全部收齐得三星。掉下去可以从最近的旗子继续。</div>
     <div class="dialog-actions"><button class="btn primary" data-action="close">记住了</button></div>`);
 }
 async function showcase() {
-  openPanel('忍术试放', 'NINJUTSU', `<div data-dojo><div class="dojo-frame"><canvas aria-label="鸣人在木叶训练场向木桩施展忍术"></canvas><div class="dojo-cutin" aria-hidden="true">大玉螺旋丸</div><output aria-live="polite">正在凝聚查克拉…</output></div>
-    <div class="dojo-controls"><button class="btn secondary" data-technique="quick" disabled>${icon('swirl')}螺旋丸</button><button class="btn primary" data-technique="charged" disabled>${icon('play')}大玉螺旋丸</button></div>
-    <p class="dojo-note">点选忍术即可试放。闯关时按住忍术键或 J 约一秒，就能释放大玉螺旋丸。</p></div>`);
+  const f=fighterFor(career.state.hero),build={...career.state.builds[f.id]};
+  openPanel('忍术试放', 'NINJUTSU', `<div data-dojo><div class="dojo-frame"><canvas aria-label="${f.name}在木叶训练场试放${f.skill}"></canvas><div class="dojo-cutin" aria-hidden="true">${f.ultimate}</div><output aria-live="polite">正在凝聚查克拉…</output></div>
+    <div class="dojo-controls"><button class="btn secondary" data-technique="quick" disabled>${icon('swirl')}${f.skill}</button><button class="btn primary" data-technique="charged" disabled>${icon('play')}${f.ultimate}</button></div>
+    <p class="dojo-note">${f.name} · 技能 Lv.${build.power}。命中木桩可获 ${REWARDS.practice} 积分。<span data-dojo-points role="status"></span></p></div>`,'dojo');
   panel.classList.add('showcase');
   const dojo = content.querySelector('[data-dojo]');
   try {
-    const { startDojo } = await import('./game/dojo.js?v=2');
-    if (panel.open && dojo.isConnected) closeDojo = startDojo(dojo,sound);
+    const { startDojo } = await import('./game/dojo.js?v=3');
+    let practiceEarned=0;
+    if (panel.open && dojo.isConnected) closeDojo = startDojo(dojo,sound,{
+      hero:f.id, build, onHit:async()=>{
+        await career.earn('practice',REWARDS.practice); practiceEarned+=REWARDS.practice;
+        if(dojo.isConnected)dojo.querySelector('[data-dojo-points]').textContent='本次 +'+practiceEarned+' 积分';
+      }
+    });
   } catch {
     if (panel.open && dojo.isConnected) openPanel('忍术试放', 'NINJUTSU', '<p>忍术画面暂时未能载入。</p><div class="dialog-actions"><button class="btn primary" data-action="showcase">重新载入</button></div>');
   }
 }
 function showRecords() {
   const done = records.filter(Boolean).length;
-  openPanel('修行记录', 'TRAINING LOG', `<p>已完成 <strong>${done} / 3</strong> 项修行${persistent ? '，记录保存在此浏览器。' : '，本次记录仅在当前页面保留。'}</p>
+  openPanel('修行记录', 'TRAINING LOG', `${careerSummary(career.state)}<p>已完成 <strong>${done} / 3</strong> 项修行${persistent&&career.durable ? '，记录保存在此浏览器。' : '，部分记录仅在当前页面保留。'}</p>
     ${missions.map((m, i) => {
       const r = records[i];
       return `<div class="record-row"><img class="record-thumb" src="${img(m)}" alt=""><div class="record-copy"><strong>${m.name}</strong><small>${r ? `最高 ${r.score} 分 · 最快 ${formatTime(r.time)} · ${r.runs} 次完成` : '等待第一次出发'}</small></div>${stars(r?.stars || 0)}</div>`;
     }).join('')}
-    <div class="dialog-actions"><button class="btn primary" data-action="close">返回大厅</button></div>`);
+    <div class="dialog-actions"><button class="btn secondary" data-action="close">返回大厅</button><button class="btn primary" data-action="shop">前往强化工坊</button></div>`,'records');
 }
 function showMission(index) {
   selected = index;
   const m = missions[index];
   openPanel(m.name, `MISSION 0${index+1} / 03`, `<img class="dialog-banner" src="${img(m)}" alt=""><p>${m.description}</p>
     <div class="objective" style="--mission-color:${m.color}"><strong>三星目标</strong>　${m.objective}<br>跑到终点就能过关，也可以回来再挑战三星。</div>
+    <div class="mission-loadout">${icon('leaf')}${fighterFor(career.state.hero).name} 出战 <span>${icon('coin')}通关 +16–24</span></div>
     <div class="dialog-actions"><button class="btn primary" data-action="enter">${icon('play')}进入任务</button></div>`);
 }
 function leaveGame() {
@@ -137,44 +170,121 @@ function leaveGame() {
   document.body.classList.remove('playing');
   running = false;
   window.scrollTo(0, lobbyScroll);
-  (lastLauncher?.isConnected ? lastLauncher : document.querySelector(`[data-mission="${selected}"]`)).focus({ preventScroll:true });
+  (lastLauncher?.isConnected ? lastLauncher : $('[data-action="start"]')).focus({ preventScroll:true });
 }
-function finish(result) {
+function beginGame() {
+  if(running)return false;
+  lobbyScroll=window.scrollY;running=true;
+  if(panel.open)panel.close();
+  return true;
+}
+function revealGame() {
+  $('#lobby').hidden=true;host.hidden=false;document.body.classList.add('playing');
+}
+function setSound(enabled){sound=enabled;renderSound();save();}
+function resultGrant(points){
+  return `<div class="result-grant">${icon('coin')}本次获得 <b>+${points}</b> 积分<span>余额 ${career.state.wallet}</span></div>`;
+}
+async function finish(result,f,sessionEarned) {
   const score = Math.round(limit(result.score, 0, 9999999));
   const earned = Math.round(limit(result.stars, 0, 3));
   const time = limit(result.time, 0, 999999);
   const r = records[selected];
   records[selected] = { stars: Math.max(r?.stars || 0, earned), score: Math.max(r?.score || 0, score), time: r ? Math.min(r.time, time) : time, runs: (r?.runs || 0) + 1 };
-  save(); renderLobby(); leaveGame();
-  openPanel('修行达成！', `MISSION 0${selected+1} COMPLETE`, `<p>鸣人顺利完成了「${missions[selected].name}」！</p><div class="result-stars">${stars(earned)}</div>
+  save();
+  const bonus=missionBonus(earned);
+  await career.earn('mission',bonus);
+  renderLobby(); leaveGame();
+  openPanel('修行达成！', `MISSION 0${selected+1} COMPLETE`, `<p>${f.name}顺利完成了「${missions[selected].name}」！</p><div class="result-stars">${stars(earned)}</div>
     <div class="scoreboard"><div><b>${score}</b><small>本次得分</small></div><div><b>${Math.round(limit(result.collected,0,99))}</b><small>${selected === 2 ? '点亮封印' : '收集物品'}</small></div><div><b>${formatTime(time)}</b><small>完成时间</small></div></div>
-    <div class="dialog-actions"><button class="btn secondary" data-action="enter">再试一次</button><button class="btn primary" data-action="${selected < 2 ? 'next' : 'records'}">${selected < 2 ? '下一项修行' : '查看修行记录'}</button></div>`);
+    ${resultGrant(sessionEarned+bonus)}
+    <div class="dialog-actions"><button class="btn secondary" data-action="shop">前往强化</button><button class="btn secondary" data-action="enter">再试一次</button><button class="btn primary" data-action="${selected < 2 ? 'next' : 'records'}">${selected < 2 ? '下一项修行' : '查看记录'}</button></div>`);
 }
 async function launch(index) {
-  if (running) return;
+  if (!beginGame()) return;
   selected = index;
-  lobbyScroll = window.scrollY;
-  running = true;
-  if (panel.open) panel.close();
+  const f=fighterFor(career.state.hero),build={...career.state.builds[f.id]};
+  let sessionEarned=0,ended=false, badgeTimer=0;
   try {
-    const { startGame } = await import('./game/index.js?v=2');
-    $('#lobby').hidden = true;
-    host.hidden = false;
-    document.body.classList.add('playing');
+    const { startGame } = await import('./game/index.js?v=3');
+    revealGame();
+    const badge=document.createElement('div');badge.className='field-points';badge.setAttribute('aria-live','polite');
     startGame(host, {
-      mission: index, sound, onExit: leaveGame, onFinish: finish,
-      onSoundChange(enabled) { sound = enabled; renderSound(); save(); }
+      mission:index, sound, hero:f.id, build, onSoundChange:setSound,
+      onExit:()=>{ended=true;clearTimeout(badgeTimer);leaveGame();if(sessionEarned)notify('修行积分已保留　+'+sessionEarned);},
+      onFinish:result=>{if(ended)return;ended=true;clearTimeout(badgeTimer);finish(result,f,sessionEarned);},
+      onReward:kind=>{
+        if(ended||!['pickup','flag','wood'].includes(kind))return;
+        const points=REWARDS[kind];sessionEarned+=points;career.earn('mission',points);
+        badge.innerHTML=icon('coin')+'+'+points+' 积分';badge.classList.add('visible');
+        clearTimeout(badgeTimer);badgeTimer=setTimeout(()=>badge.classList.remove('visible'),1100);
+      }
     });
+    host.append(badge);
   } catch (error) {
     console.error('游戏加载失败', error);
     leaveGame();
     openPanel('加载遇到问题', 'MISSION', '<p>请检查网络连接，再试一次。</p><div class="dialog-actions"><button class="btn secondary" data-action="close">返回大厅</button><button class="btn primary" data-action="enter">重新加载</button></div>');
   }
 }
-document.addEventListener('click', event => {
+function showShop(id=career.state.hero,message='') {
+  shopHero=fighterFor(id).id;
+  openPanel('强化工坊','UPGRADES',workshopMarkup(career.state,shopHero,message),'shop');
+}
+function showArena() {
+  const hero=career.state.hero;
+  if(rivalId===hero)rivalId=Object.keys(FIGHTERS).find(id=>id!==hero);
+  openPanel('对战练习','TRAINING ARENA',arenaMarkup(career.state,rivalId,difficulty),'arena');
+}
+async function fight() {
+  if(!beginGame())return;
+  const f=fighterFor(career.state.hero),opponent=fighterFor(rivalId),level=difficulty,build={...career.state.builds[f.id]};
+  let ended=false;
+  try{
+    const {startDuel}=await import('./game/duel.js?v=3');
+    revealGame();
+    startDuel(host,{hero:f.id,opponent:opponent.id,difficulty:level,build,sound,onSoundChange:setSound,
+      onExit:()=>{ended=true;leaveGame();showArena();},
+      onFinish:async result=>{
+        if(ended)return;ended=true;
+        const won=Boolean(result.won),reward=await career.settleFight(level,won);
+        leaveGame();
+        openPanel(won?'对练胜出！':'试炼完成','SPARRING RESULT',`<div class="result-fighters"><img src="${f.avatar}" alt=""><strong>${f.name}</strong><i>VS</i><strong>${opponent.name}</strong><img src="${opponent.avatar}" alt=""></div>
+          <p>${won?'你在':'你完成了'}${DIFFICULTIES[level].name}试炼${won?'中胜出！':'，下一场再试试格挡后的反击。'}</p>
+          <div class="scoreboard"><div><b>${wholeStat(result.hits)}</b><small>有效命中</small></div><div><b>${wholeStat(result.score)}</b><small>对练得分</small></div><div><b>${formatTime(wholeStat(result.time))}</b><small>用时</small></div></div>
+          ${resultGrant(reward)}<div class="dialog-actions"><button class="btn secondary" data-action="arena">换个对手</button><button class="btn primary" data-action="shop">${icon('gear')}兑换强化</button></div>`);
+      }
+    });
+  } catch(error){
+    console.error('对练场加载失败',error);leaveGame();
+    openPanel('练习场暂未载入','TRAINING ARENA','<p>请检查连接，再次进入练习场。</p><div class="dialog-actions"><button class="btn primary" data-action="arena">重新进入</button></div>');
+  }
+}
+const wholeStat=n=>Math.round(limit(n,0,999999));
+document.addEventListener('click', async event => {
   const el = event.target.closest('button, a.brand');
-  if (!el) return;
+  if (!el || (!el.closest('#lobby') && !el.closest('#panel'))) return;
   if (el.closest('#lobby')) lastLauncher = el;
+  if(el.dataset.fighter || el.dataset.arenaHero){
+    const id=el.dataset.fighter||el.dataset.arenaHero;
+    await career.select(id);
+    if(el.dataset.arenaHero && panel.open && panelMode==='arena'){
+      showArena();content.querySelector(`[data-arena-hero="${id}"]`)?.focus({preventScroll:true});
+    }else if(el.dataset.fighter){document.querySelector(`button[data-fighter="${id}"]`)?.focus({preventScroll:true});}
+    return;
+  }
+  if(el.dataset.shopHero){showShop(el.dataset.shopHero);content.querySelector(`[data-shop-hero="${shopHero}"]`).focus({preventScroll:true});return;}
+  if(el.dataset.opponent){rivalId=fighterFor(el.dataset.opponent).id;showArena();content.querySelector(`[data-opponent="${rivalId}"]`).focus({preventScroll:true});return;}
+  if(el.dataset.difficulty!==undefined){difficulty=Math.round(limit(el.dataset.difficulty,0,2));showArena();content.querySelector(`[data-difficulty="${difficulty}"]`).focus({preventScroll:true});return;}
+  if(el.dataset.buy){
+    const id=shopHero,kind=el.dataset.buy,rank=Number(el.dataset.rank);el.disabled=true;
+    const result=await career.upgrade(id,kind,rank);
+    if(panel.open && panelMode==='shop' && shopHero===id){
+      const f=fighterFor(id),name=kind==='power'?f.skill:f.gearName;
+      showShop(id,result==='ok'?`${f.shortName}的${name}已升至 Lv.${rank+1}，下次出战自动生效。`:'积分或等级已更新，请查看当前状态。');
+    }
+    return;
+  }
   if (el.dataset.mission !== undefined) return showMission(Number(el.dataset.mission));
   if (el.dataset.guide) {
     guideMode = el.dataset.guide;
@@ -186,6 +296,9 @@ document.addEventListener('click', event => {
     case 'home': window.scrollTo({ top:0, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); break;
     case 'guide': guide(); break;
     case 'showcase': showcase(); break;
+    case 'arena': showArena(); break;
+    case 'fight': fight(); break;
+    case 'shop': showShop(); break;
     case 'records': showRecords(); break;
     case 'close': panel.close(); break;
     case 'start': { const next = records.findIndex(r => !r); launch(next < 0 ? 0 : next); break; }
@@ -199,17 +312,25 @@ panel.addEventListener('click', event => {
   if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) panel.close();
 });
 panel.addEventListener('close', () => {
-  if (!panel.open) { stopDojo(); content.replaceChildren(); }
-  if (!panel.open && location.hash === '#jutsu') history.replaceState(null,'',location.pathname+location.search);
+  if (!panel.open) { stopDojo(); panelMode='';content.replaceChildren(); }
+  if (!panel.open && ['#jutsu','#arena','#shop'].includes(location.hash)) history.replaceState(null,'',location.pathname+location.search);
   if (!running && !panel.open && lastLauncher?.isConnected) lastLauncher.focus({ preventScroll:true });
 });
 renderLobby();
 renderSound();
+syncPlayer(career.state);
+career.listen(profile=>{
+  const fighterChanged=lastHero!==profile.hero;
+  syncPlayer(profile);
+  if(panel.open && panelMode==='shop')showShop(shopHero);
+  if(panel.open && panelMode==='arena' && fighterChanged)showArena();
+});
 function openLinkedTechnique() {
-  if (!running && location.hash === '#jutsu' && !panel.classList.contains('showcase')) {
-    lastLauncher = $('[data-action="showcase"]');
-    showcase();
-  }
+  if(running)return;
+  const links={'#jutsu':['showcase',showcase],'#arena':['arena',showArena],'#shop':['shop',showShop]};
+  const link=links[location.hash];if(!link)return;
+  lastLauncher=document.querySelector(`[data-action="${link[0]}"]`);
+  link[1]();
 }
 window.addEventListener('hashchange',openLinkedTechnique);
 openLinkedTechnique();

@@ -164,3 +164,16 @@
 @media(max-width:365px){.kg-chakra{width:35px;padding-left:3px}}
 @media(orientation:landscape) and (max-height:535px){.kg-badge{width:31px;height:31px}.kg-cutin{top:8px;width:min(69%,540px);height:55px}.kg-cutin strong{font-size:26px}}
 @media(prefers-reduced-motion:reduce){.kg-cutin{transition:none;transform:none}.kg-charging .kg-cast{box-shadow:none}}
+:is(.kg,[data-dojo])[data-hero="guy"] { --fighter-eye-line:11%; }
+:is(.kg,[data-dojo])[data-hero="kakashi"] { --fighter-eye-line:30%; }
+:is(.kg,[data-dojo]):is([data-hero="kakashi"],[data-hero="guy"]) :is(.kg-cutin,.dojo-cutin) {
+  border-color:var(--fighter-color);
+  background-color:#1a2d37;
+  background-image:linear-gradient(90deg,#1a2d37 25%,#1a2d37ee 29%,#1a2d3755 52%,transparent 68%),var(--fighter-cutin);
+  background-size:100% 100%,74% auto;background-repeat:no-repeat;
+  background-position:center,right var(--fighter-eye-line);
+}
+.kg[data-hero="kakashi"] .kg-cutin b,.kg[data-hero="guy"] .kg-cutin b { background:var(--fighter-color); }
+.kg[data-hero="guy"] .kg-cast { background:radial-gradient(circle at 40% 25%,#59835c,#193d32 75%);border-color:#c9ecb0; }
+.kg[data-hero="kakashi"] .kg-cast { background:radial-gradient(circle at 40% 25%,#447d9d,#223149 75%);border-color:#c0edff; }
+.kg[data-hero="guy"] .kg-chakra-track i,.kg[data-hero="kakashi"] .kg-chakra-track i { background:linear-gradient(90deg,var(--fighter-color),#faffee); }

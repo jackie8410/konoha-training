@@ -1,8 +1,8 @@
-import {newRun,step,cancelCharge} from './engine.js?v=2';
-import {drawScene,makeArt} from './art.js?v=2';
+import {newRun,step,cancelCharge} from './engine.js?v=3';
+import {drawScene,makeArt,fighterSprite} from './art.js?v=3';
 import {gameSound} from './sound.js?v=2';
 
-const cssUrl=new URL('./game.css?v=2',import.meta.url).href;
+const cssUrl=new URL('./game.css?v=3',import.meta.url).href;
 if(![...document.styleSheets].some(sheet=>sheet.href===cssUrl)){
   const link=document.createElement('link');link.rel='stylesheet';link.href=cssUrl;document.head.append(link);
 }
@@ -34,23 +34,28 @@ export function missionArt(mission) {
   return artCache.get(mission);
 }
 
-export function startGame(host,{mission=0,sound=true,onExit=()=>{},onFinish=()=>{},onSoundChange=()=>{}}={}) {
+export function startGame(host,{mission=0,sound=true,hero='naruto',build={},onReward=()=>{},onExit=()=>{},onFinish=()=>{},onSoundChange=()=>{}}={}) {
   mission=Math.max(0,Math.min(2,Number(mission)|0));
-  let state=newRun(mission), mode='playing', dead=false;
+  let state=newRun(mission,hero,build), mode='playing', dead=false;
+  const fighter=state.fighter;
+  fighterSprite(fighter);
   const art=missionArt(mission), audio=gameSound(sound);
   const abort=new AbortController(), listen=(el,event,fn,opts={})=>el.addEventListener(event,fn,{...opts,signal:abort.signal});
   const root=document.createElement('section');
   root.className='kg';root.tabIndex=-1;root.setAttribute('aria-label',state.level.name+'，横版修行游戏');
+  root.dataset.hero=fighter.id;
+  root.style.setProperty('--fighter-color',fighter.color);
+  if(fighter.id!=='naruto')root.style.setProperty('--fighter-cutin','url("'+fighter.card+'")');
   const countIcon=['bell','scroll','seal'][mission];
   const btn=(key,symbol,title)=>'<button type="button" data-control="'+key+'" class="kg-control kg-'+key+'" aria-label="'+title+'">'+ico(symbol)+'<span>'+title+'</span></button>';
-  root.innerHTML='<header class="kg-head"><div class="kg-title"><div class="kg-badge"><img src="'+new URL('../assets/avatar-v2.webp',import.meta.url).href+'" alt=""></div><div><small>MISSION 0'+(mission+1)+' <i></i> '+state.level.place+'</small><h2>'+state.level.name+'</h2></div></div>'+
-    '<div class="kg-chakra" role="meter" aria-label="螺旋丸蓄力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>'+ico('seal')+'查克拉</span><div class="kg-chakra-track"><i></i></div></div>'+
+  root.innerHTML='<header class="kg-head"><div class="kg-title"><div class="kg-badge"><img src="'+fighter.avatar+'" alt="'+fighter.name+'"></div><div><small>MISSION 0'+(mission+1)+' <i></i> '+state.level.place+'</small><h2>'+state.level.name+'</h2></div></div>'+
+    '<div class="kg-chakra" role="meter" aria-label="'+fighter.skill+'蓄力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>'+ico('seal')+(fighter.id==='guy'?'体术':'查克拉')+'</span><div class="kg-chakra-track"><i></i></div></div>'+
     '<div class="kg-stats"><div class="kg-stat kg-items" aria-label="'+state.level.item+'">'+ico(countIcon)+'<b data-count>0</b><span>/ '+state.items.length+'</span></div>'+
     '<div class="kg-stat kg-time" aria-label="修行时间">'+ico('watch')+'<b data-time>0:00</b></div><button type="button" class="kg-pause" aria-label="暂停修行" title="暂停（Esc）">'+ico('pause')+'</button></div>'+
     '<div class="kg-track" role="progressbar" aria-label="关卡进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></header>'+
-    '<div class="kg-stage"><canvas aria-label="鸣人的修行场景。向右移动，按空格或跳跃键越过缺口，按 J 或忍术键使用螺旋丸。"></canvas>'+
+    '<div class="kg-stage"><canvas aria-label="'+fighter.name+'的修行场景。向右移动，按空格或跳跃键越过缺口，按 J 或忍术键使用'+fighter.skill+'。"></canvas>'+
     '<div class="kg-notice" role="status"><span class="kg-notice-icon">'+ico(countIcon)+'</span><span data-message></span></div>'+
-    '<div class="kg-cutin" aria-hidden="true"><b>奥义</b><strong>大玉螺旋丸</strong></div>'+
+    '<div class="kg-cutin" aria-hidden="true"><b>奥义</b><strong>'+fighter.ultimate+'</strong></div>'+
     '<div class="kg-legend" aria-hidden="true"><span><kbd>←</kbd><kbd>→</kbd>移动</span><span><kbd>空格</kbd>二段跳</span><span><kbd>J</kbd>长按蓄力</span></div>'+
     '<div class="kg-pads"><div class="kg-directions">'+btn('left','left','向左')+btn('right','right','向右')+'</div><div class="kg-actions">'+btn('cast','seal','忍术')+btn('jump','jump','跳跃')+'</div></div></div>'+
     '<div class="kg-shade" hidden><section role="dialog" aria-modal="true" aria-labelledby="kg-pause-title" class="kg-card"><div class="kg-pause-emblem">'+ico('pause')+'</div><small>TRAINING PAUSED</small><h2 id="kg-pause-title">修行暂停</h2>'+
@@ -132,7 +137,7 @@ export function startGame(host,{mission=0,sound=true,onExit=()=>{},onFinish=()=>
     audio.unlock();
   }
   function restart(){
-    state=newRun(mission);lastN=lastSec=lastProgress=lastCharge=-1;cutinUntil=0;root.classList.remove('kg-unleashed');
+    state=newRun(mission,fighter.id,build);lastN=lastSec=lastProgress=lastCharge=-1;cutinUntil=0;root.classList.remove('kg-unleashed');
     clearInput();resume();tell(state.level.intro,4.7);updateHud();render();
   }
   function dispose(){
@@ -141,6 +146,7 @@ export function startGame(host,{mission=0,sound=true,onExit=()=>{},onFinish=()=>
   }
   function event(name){
     audio.play(name,state.collected);
+    if(name==='pickup'||name==='flag'||name==='wood')onReward(name);
     if(name==='chargedCast'){
       cutinUntil=state.clock+1.08;
       root.classList.add('kg-unleashed');
