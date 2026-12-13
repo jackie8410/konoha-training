@@ -1,0 +1,184 @@
+const missions = [
+  { name: '森林铃铛', image: 'forest', category: '收集修行', difficulty: '入门', icon: 'bell', color: '#547447', description: '穿过林间树梢，收集金色铃铛。', objective: '沿路收集 8 个铃铛，向右跑到终点。高处的铃铛可以用二段跳够到。' },
+  { name: '屋顶卷轴', image: 'village', category: '身法修行', difficulty: '进阶', icon: 'scroll', color: '#a05b38', description: '跃过木叶屋顶，找回散落的卷轴。', objective: '在屋顶之间跳跃，寻找 9 份卷轴。跳到半空，再按一次跳跃，就能越过宽一些的间隔。' },
+  { name: '瀑布试炼', image: 'waterfall', category: '忍术修行', difficulty: '挑战', icon: 'swirl', color: '#39777a', description: '凝聚螺旋丸，点亮瀑布前的封印。', objective: '靠近并面向沿途的 8 枚封印，施放螺旋丸点亮它们，再向右跑到终点。' }
+];
+const $ = (selector) => document.querySelector(selector);
+const icon = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const img = (mission) => `./assets/${mission.image}.webp`;
+const panel = $('#panel');
+const content = $('#panel-content');
+const host = $('#game-host');
+const storeKey = 'konoha-arcade-v1';
+let data;
+let persistent = true;
+try {
+  const saved = localStorage.getItem(storeKey);
+  try { data = JSON.parse(saved) || {}; } catch { data = {}; }
+} catch { persistent = false; data = {}; }
+if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
+let sound = data.sound !== false;
+const limit = (value, min, max) => Math.max(min, Math.min(Number(value) || 0, max));
+const records = missions.map((_, index) => {
+  const row = data.records?.[index];
+  if (!row || typeof row !== 'object' || !Number.isFinite(row.time) || !row.runs) return null;
+  return { score: limit(row.score, 0, 9999999), stars: limit(row.stars, 0, 3), time: limit(row.time, 0, 999999), runs: limit(row.runs, 1, 999999) };
+});
+function save() {
+  try { localStorage.setItem(storeKey, JSON.stringify({ sound, records })); }
+  catch { persistent = false; }
+}
+function formatTime(seconds) {
+  const value = Math.max(0, Math.round(seconds));
+  return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
+}
+function stars(count) {
+  return `<span class="stars" role="img" aria-label="${count} 颗星，共 3 颗">${[1, 2, 3].map(i => icon('star', i <= count ? 'earned' : '')).join('')}</span>`;
+}
+function renderLobby() {
+  const completed = records.filter(Boolean).length;
+  $('#progress').textContent = `${completed} / 3`;
+  document.querySelectorAll('.progress-sticks i').forEach((el, i) => el.classList.toggle('done', i < completed));
+  $('#mission-grid').innerHTML = missions.map((m, i) => `
+    <button class="mission-card" data-mission="${i}" style="--mission-color:${m.color}" aria-label="任务 ${i+1}，${m.name}，${m.difficulty}，查看任务">
+      <div class="mission-image"><img src="${img(m)}" alt="" width="900" height="360"><span class="mission-index">MISSION 0${i+1}</span></div>
+      <div class="mission-body">
+        <div class="mission-meta">
+          <span class="mission-category">${icon(m.icon)}${m.category}</span>
+          <span class="mission-difficulty"><span class="difficulty-bars" aria-hidden="true">${[0,1,2].map(n => `<i class="${n <= i ? 'on' : ''}"></i>`).join('')}</span>${m.difficulty}</span>
+        </div>
+        <div class="mission-name"><span>${m.name}</span><span class="round-play">${icon(records[i] ? 'check' : 'play')}</span></div>
+        <p class="mission-summary">${m.description}</p>
+      </div>
+    </button>`).join('');
+}
+function renderSound() {
+  const label = sound ? '关闭音效' : '开启音效';
+  const button = $('#sound');
+  button.setAttribute('aria-label', label);
+  button.setAttribute('aria-pressed', String(sound));
+  button.title = label;
+  button.innerHTML = icon(sound ? 'volume' : 'mute');
+}
+let toastTimer;
+function notify(message) {
+  const toast = $('#toast');
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 1900);
+}
+$('#sound').addEventListener('click', () => {
+  sound = !sound;
+  renderSound(); save();
+  notify(sound ? '游戏音效已开启' : '游戏音效已关闭');
+});
+
+let guideMode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
+let selected = 0;
+let running = false;
+let lastLauncher = null;
+let lobbyScroll = 0;
+function openPanel(title, eyebrow, body) {
+  content.innerHTML = `<div class="dialog-top"><div><div class="panel-eyebrow">${eyebrow}</div><h2 id="panel-title">${title}</h2></div><button class="close-button" data-action="close" aria-label="关闭">${icon('cross')}</button></div><div class="dialog-body">${body}</div>`;
+  if (!panel.open) panel.showModal();
+  panel.scrollTop = 0;
+}
+function guide() {
+  const tab = (val, symbol, label) => `<button data-guide="${val}" aria-pressed="${guideMode === val}">${icon(symbol)}${label}</button>`;
+  const rows = guideMode === 'keys'
+    ? [['左右移动', '<kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd>'], ['跳跃', '<kbd>空格</kbd> 或 <kbd>↑</kbd>，空中再按可二段跳'], ['螺旋丸', '面向目标，按 <kbd>J</kbd>'], ['暂停', '按 <kbd>Esc</kbd> 或点暂停按钮']]
+    : [['左右移动', '用左手按住屏幕左下方的方向键'], ['跳跃', '用右手点跳跃，空中再点一次可二段跳'], ['螺旋丸', '面向目标，点右下方的忍术键'], ['暂停', '点游戏画面右上方的暂停按钮']];
+  openPanel('忍者手册', 'FIELD GUIDE', `<div class="guide-tabs" role="group" aria-label="选择操作方式">${tab('keys', 'keyboard', '键盘')}${tab('touch','phone','触屏')}</div>
+    <div>${rows.map(([name, how]) => `<div class="guide-row"><strong>${name}</strong><span>${how}</span></div>`).join('')}</div>
+    <div class="objective"><strong>星星怎么拿？</strong>　跑到终点得一星，收集至少一半得两星，全部收齐得三星。掉下去可以从最近的旗子继续。</div>
+    <div class="dialog-actions"><button class="btn primary" data-action="close">记住了</button></div>`);
+}
+function showRecords() {
+  const done = records.filter(Boolean).length;
+  openPanel('修行记录', 'TRAINING LOG', `<p>已完成 <strong>${done} / 3</strong> 项修行${persistent ? '，记录保存在此浏览器。' : '，本次记录仅在当前页面保留。'}</p>
+    ${missions.map((m, i) => {
+      const r = records[i];
+      return `<div class="record-row"><img class="record-thumb" src="${img(m)}" alt=""><div class="record-copy"><strong>${m.name}</strong><small>${r ? `最高 ${r.score} 分 · 最快 ${formatTime(r.time)} · ${r.runs} 次完成` : '等待第一次出发'}</small></div>${stars(r?.stars || 0)}</div>`;
+    }).join('')}
+    <div class="dialog-actions"><button class="btn primary" data-action="close">返回大厅</button></div>`);
+}
+function showMission(index) {
+  selected = index;
+  const m = missions[index];
+  openPanel(m.name, `MISSION 0${index+1} / 03`, `<img class="dialog-banner" src="${img(m)}" alt=""><p>${m.description}</p>
+    <div class="objective" style="--mission-color:${m.color}"><strong>三星目标</strong>　${m.objective}<br>跑到终点就能过关，也可以回来再挑战三星。</div>
+    <div class="dialog-actions"><button class="btn primary" data-action="enter">${icon('play')}进入任务</button></div>`);
+}
+function leaveGame() {
+  host.hidden = true;
+  host.replaceChildren();
+  $('#lobby').hidden = false;
+  document.body.classList.remove('playing');
+  running = false;
+  window.scrollTo(0, lobbyScroll);
+  (lastLauncher?.isConnected ? lastLauncher : document.querySelector(`[data-mission="${selected}"]`)).focus({ preventScroll:true });
+}
+function finish(result) {
+  const score = Math.round(limit(result.score, 0, 9999999));
+  const earned = Math.round(limit(result.stars, 0, 3));
+  const time = limit(result.time, 0, 999999);
+  const r = records[selected];
+  records[selected] = { stars: Math.max(r?.stars || 0, earned), score: Math.max(r?.score || 0, score), time: r ? Math.min(r.time, time) : time, runs: (r?.runs || 0) + 1 };
+  save(); renderLobby(); leaveGame();
+  openPanel('修行达成！', `MISSION 0${selected+1} COMPLETE`, `<p>鸣人顺利完成了「${missions[selected].name}」！</p><div class="result-stars">${stars(earned)}</div>
+    <div class="scoreboard"><div><b>${score}</b><small>本次得分</small></div><div><b>${Math.round(limit(result.collected,0,99))}</b><small>${selected === 2 ? '点亮封印' : '收集物品'}</small></div><div><b>${formatTime(time)}</b><small>完成时间</small></div></div>
+    <div class="dialog-actions"><button class="btn secondary" data-action="enter">再试一次</button><button class="btn primary" data-action="${selected < 2 ? 'next' : 'records'}">${selected < 2 ? '下一项修行' : '查看修行记录'}</button></div>`);
+}
+async function launch(index) {
+  if (running) return;
+  selected = index;
+  lobbyScroll = window.scrollY;
+  running = true;
+  if (panel.open) panel.close();
+  try {
+    const { startGame } = await import('./game/index.js');
+    $('#lobby').hidden = true;
+    host.hidden = false;
+    document.body.classList.add('playing');
+    startGame(host, {
+      mission: index, sound, onExit: leaveGame, onFinish: finish,
+      onSoundChange(enabled) { sound = enabled; renderSound(); save(); }
+    });
+  } catch (error) {
+    console.error('游戏加载失败', error);
+    leaveGame();
+    openPanel('加载遇到问题', 'MISSION', '<p>请检查网络连接，再试一次。</p><div class="dialog-actions"><button class="btn secondary" data-action="close">返回大厅</button><button class="btn primary" data-action="enter">重新加载</button></div>');
+  }
+}
+document.addEventListener('click', event => {
+  const el = event.target.closest('button, a.brand');
+  if (!el) return;
+  if (el.closest('#lobby')) lastLauncher = el;
+  if (el.dataset.mission !== undefined) return showMission(Number(el.dataset.mission));
+  if (el.dataset.guide) {
+    guideMode = el.dataset.guide;
+    guide();
+    content.querySelector(`[data-guide="${guideMode}"]`).focus();
+    return;
+  }
+  switch (el.dataset.action) {
+    case 'home': window.scrollTo({ top:0, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); break;
+    case 'guide': guide(); break;
+    case 'records': showRecords(); break;
+    case 'close': panel.close(); break;
+    case 'start': { const next = records.findIndex(r => !r); launch(next < 0 ? 0 : next); break; }
+    case 'enter': launch(selected); break;
+    case 'next': launch(Math.min(2, selected + 1)); break;
+  }
+});
+panel.addEventListener('click', event => {
+  if (event.target !== panel) return;
+  const box = panel.getBoundingClientRect();
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) panel.close();
+});
+panel.addEventListener('close', () => {
+  if (!running && !panel.open && lastLauncher?.isConnected) lastLauncher.focus({ preventScroll:true });
+});
+renderLobby();
+renderSound();
