@@ -1,8 +1,8 @@
-import { newRun, step } from './engine.js?v=3';
-import { drawScene, fighterSprite } from './art.js?v=3';
-import { missionArt } from './index.js?v=3';
-import { gameSound } from './sound.js?v=2';
-import { fighterFor } from '../roster.js?v=3';
+import { newRun, step } from './engine.js?v=4';
+import { drawScene, fighterSprite } from './art.js?v=4';
+import { missionArt } from './index.js?v=4';
+import { gameSound } from './sound.js?v=4';
+import { fighterFor } from '../roster.js?v=4';
 
 // The dojo runs the same simulation and renderer as a mission, with one practice target.
 function practiceRun(empowered,hero,build) {
@@ -12,8 +12,9 @@ function practiceRun(empowered,hero,build) {
   state.surfaces = ground;
   state.player.x = 114;
   state.items = [];
-  const targets = {naruto:[377,515],kakashi:[397,529],guy:[243,361]};
-  state.dummies = [{ x: targets[hero][Number(empowered)], broken: false }];
+  const distance=empowered?state.technique.bigRange:state.technique.range;
+  const x=state.player.x+Math.min(empowered?404:272,distance*.82+13);
+  state.dummies = [{ x, broken: false }];
   if (empowered) state.cooldown=.42;
   return state;
 }
@@ -25,7 +26,7 @@ export function startDojo(container, sound, {hero='naruto',build={},onHit=()=>{}
   const controls = [...container.querySelectorAll('[data-technique]')];
   const ctx = canvas.getContext('2d', {alpha:false});
   if (!ctx) throw new Error('Canvas 2D is unavailable');
-  const audio = gameSound(sound);
+  const audio = gameSound(sound,fighter.id);
   const art = missionArt(0);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const events = new AbortController();
@@ -33,7 +34,7 @@ export function startDojo(container, sound, {hero='naruto',build={},onHit=()=>{}
   const input = { left:false, right:false, jump:0, cast:false, castTap:false };
   let state = practiceRun(true,fighter.id,build);
   let frameId = 0, lastFrame = 0, accumulated = 0;
-  let empowered = true, castStarted = false, disposed = false;
+  let empowered = true, castStarted = false, disposed = false, ready = false;
   let finishAt = 3, finished = false, releasedAt = null, credited = false;
   canvas.setAttribute('aria-label',fighter.name+'在木叶训练场向木桩施展'+fighter.skill);
   container.dataset.hero=fighter.id;
@@ -45,7 +46,8 @@ export function startDojo(container, sound, {hero='naruto',build={},onHit=()=>{}
   }
 
   function render() {
-    const t = releasedAt === null ? 0 : Math.min(1,(state.clock-releasedAt)/.57);
+    const pullback=Math.min(.57,320/state.technique.bigSpeed);
+    const t = releasedAt === null ? 0 : Math.min(1,(state.clock-releasedAt)/pullback);
     const ease = t*t*(3-2*t);
     const zoom = empowered && !reduced ? 1.04 + .42*(1-ease) : 1;
     const shot = { ...view, w:view.w/zoom, h:view.h/zoom, floor:view.floor/zoom };
@@ -60,13 +62,14 @@ export function startDojo(container, sound, {hero='naruto',build={},onHit=()=>{}
     view.h = height / view.scale;
     view.floor = view.h * .77;
     view.dpr = Math.min(1.7, window.devicePixelRatio || 1);
-    canvas.width = Math.round(width * view.dpr);
-    canvas.height = Math.round(height * view.dpr);
+    const w=Math.round(width*view.dpr),h=Math.round(height*view.dpr);
+    if(canvas.width!==w)canvas.width=w;
+    if(canvas.height!==h)canvas.height=h;
     render();
   }
   function cue(name) {
     audio.play(name);
-    if (name === 'chargeStart') status.textContent = fighter.id==='guy'?'体术蓄力中':'查克拉聚集中';
+    if (name === 'chargeStart') status.textContent = fighter.shortName+'正在蓄力…';
     if (name === 'chargedCast') {
       releasedAt = state.clock;
       status.textContent = fighter.ultimate+'！';
@@ -76,7 +79,7 @@ export function startDojo(container, sound, {hero='naruto',build={},onHit=()=>{}
       if(!credited){credited=true;onHit();}
       status.textContent = '命中木桩！';
       container.classList.remove('dojo-unleashed');
-      finishAt = state.clock + (empowered ? .19 : .12);
+      finishAt = state.clock + (fighter.id==='nezha' ? .92 : empowered ? .42 : .23);
     }
   }
   function frame(time) {
@@ -90,6 +93,7 @@ export function startDojo(container, sound, {hero='naruto',build={},onHit=()=>{}
       }
       input.cast = castStarted && empowered && state.clock < 1.32;
       step(state,input,1/120,view,cue);
+      if(empowered && state.charge>.52 && releasedAt===null)container.classList.add('dojo-unleashed');
       accumulated -= 1/120;
     }
     render();
@@ -109,11 +113,11 @@ export function startDojo(container, sound, {hero='naruto',build={},onHit=()=>{}
   for (const button of controls) {
     button.addEventListener('click', () => replay(button.dataset.technique === 'charged'), {signal:events.signal});
   }
-  const observer = new ResizeObserver(resize);
-  observer.observe(canvas);
+  const observer = typeof ResizeObserver==='function'?new ResizeObserver(resize):null;
+  observer?.observe(canvas.parentElement);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { cancelAnimationFrame(frameId); frameId = 0; audio.pause(); }
-    else if (!disposed && !finished) { lastFrame = 0; frameId = requestAnimationFrame(frame); }
+    else if (ready && !disposed && !finished && !frameId) { lastFrame = 0; frameId = requestAnimationFrame(frame); }
   }, {signal:events.signal});
   resize();
   const assetNames=fighter.id==='naruto'?['chakra-effects','naruto-chakra-actions','training-props']:['training-props'];
@@ -128,11 +132,12 @@ export function startDojo(container, sound, {hero='naruto',build={},onHit=()=>{}
   Promise.race([loaded,deadline]).then(() => {
     clearTimeout(timeout);
     if (disposed) return;
+    ready=true;
     for (const button of controls) button.disabled = false;
     replay(true);
   });
   return () => {
     disposed = true; clearTimeout(timeout); cancelAnimationFrame(frameId);
-    observer.disconnect(); events.abort(); audio.close();
+    observer?.disconnect(); events.abort(); audio.close();
   };
 }

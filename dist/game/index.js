@@ -1,8 +1,8 @@
-import {newRun,step,cancelCharge} from './engine.js?v=3';
-import {drawScene,makeArt,fighterSprite} from './art.js?v=3';
-import {gameSound} from './sound.js?v=2';
+import {newRun,step,cancelCharge} from './engine.js?v=4';
+import {drawScene,makeArt,fighterSprite} from './art.js?v=4';
+import {gameSound} from './sound.js?v=4';
 
-const cssUrl=new URL('./game.css?v=3',import.meta.url).href;
+const cssUrl=new URL('./game.css?v=4',import.meta.url).href;
 if(![...document.styleSheets].some(sheet=>sheet.href===cssUrl)){
   const link=document.createElement('link');link.rel='stylesheet';link.href=cssUrl;document.head.append(link);
 }
@@ -39,7 +39,7 @@ export function startGame(host,{mission=0,sound=true,hero='naruto',build={},onRe
   let state=newRun(mission,hero,build), mode='playing', dead=false;
   const fighter=state.fighter;
   fighterSprite(fighter);
-  const art=missionArt(mission), audio=gameSound(sound);
+  const art=missionArt(mission), audio=gameSound(sound,fighter.id);
   const abort=new AbortController(), listen=(el,event,fn,opts={})=>el.addEventListener(event,fn,{...opts,signal:abort.signal});
   const root=document.createElement('section');
   root.className='kg';root.tabIndex=-1;root.setAttribute('aria-label',state.level.name+'，横版修行游戏');
@@ -49,7 +49,7 @@ export function startGame(host,{mission=0,sound=true,hero='naruto',build={},onRe
   const countIcon=['bell','scroll','seal'][mission];
   const btn=(key,symbol,title)=>'<button type="button" data-control="'+key+'" class="kg-control kg-'+key+'" aria-label="'+title+'">'+ico(symbol)+'<span>'+title+'</span></button>';
   root.innerHTML='<header class="kg-head"><div class="kg-title"><div class="kg-badge"><img src="'+fighter.avatar+'" alt="'+fighter.name+'"></div><div><small>MISSION 0'+(mission+1)+' <i></i> '+state.level.place+'</small><h2>'+state.level.name+'</h2></div></div>'+
-    '<div class="kg-chakra" role="meter" aria-label="'+fighter.skill+'蓄力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>'+ico('seal')+(fighter.id==='guy'?'体术':'查克拉')+'</span><div class="kg-chakra-track"><i></i></div></div>'+
+    '<div class="kg-chakra" role="meter" aria-label="'+fighter.skill+'蓄力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>'+ico('seal')+'<span>蓄力</span></span><div class="kg-chakra-track"><i></i></div></div>'+
     '<div class="kg-stats"><div class="kg-stat kg-items" aria-label="'+state.level.item+'">'+ico(countIcon)+'<b data-count>0</b><span>/ '+state.items.length+'</span></div>'+
     '<div class="kg-stat kg-time" aria-label="修行时间">'+ico('watch')+'<b data-time>0:00</b></div><button type="button" class="kg-pause" aria-label="暂停修行" title="暂停（Esc）">'+ico('pause')+'</button></div>'+
     '<div class="kg-track" role="progressbar" aria-label="关卡进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></header>'+
@@ -65,7 +65,7 @@ export function startGame(host,{mission=0,sound=true,hero='naruto',build={},onRe
   if(!c){root.remove();throw new Error('Canvas 2D is unavailable');}
   const stage=$('.kg-stage'), pauseLayer=$('.kg-shade'), notice=$('.kg-notice'), message=$('[data-message]');
   const count=$('[data-count]'),clock=$('[data-time]'), track=$('.kg-track'), bar=$('.kg-track i');
-  const meter=$('.kg-chakra'), chargeBar=$('.kg-chakra-track i'), castButton=$('.kg-cast');
+  const meter=$('.kg-chakra'), chargeBar=$('.kg-chakra-track i'), castButton=$('.kg-cast'), moveLabel=$('.kg-chakra span span');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   let lastCharge=-1, cutinUntil=0;
   if(navigator.maxTouchPoints>0)root.classList.add('kg-has-touch');
@@ -85,12 +85,22 @@ export function startGame(host,{mission=0,sound=true,hero='naruto',build={},onRe
     const dpr=Math.min(1.5,window.devicePixelRatio||1,Math.sqrt(1600000/(box.width*box.height)));
     Object.assign(view,{w:box.width/scale,h:box.height/scale,scale,dpr});
     view.floor=view.h*(box.width<box.height?.72:.755);
-    canvas.width=Math.round(box.width*dpr);canvas.height=Math.round(box.height*dpr);
+    const width=Math.round(box.width*dpr),height=Math.round(box.height*dpr);
+    if(canvas.width!==width)canvas.width=width;
+    if(canvas.height!==height)canvas.height=height;
     render();
   }
   function render(){
-    c.setTransform(view.scale*view.dpr,0,0,view.scale*view.dpr,0,0);
-    drawScene(c,state,view,art,reduced);
+    // Ease the camera back only for jumps that would clip the hero's head.
+    const rise=Math.max(0,state.player.y+140-view.floor);
+    const extra=rise<48?rise*rise/96:rise-24;
+    const zoom=(view.floor+Math.min(40,extra*.4))/(view.floor+extra);
+    const scale=view.scale*view.dpr*zoom;
+    c.setTransform(scale,0,0,scale,0,0);
+    if(extra===0)return drawScene(c,state,view,art,reduced);
+    const frame={...view,w:view.w/zoom,h:view.h/zoom,floor:view.floor+extra};
+    const camera=Math.max(0,state.camera-(frame.w-view.w)*.29);
+    drawScene(c,{...state,camera},frame,art,reduced);
   }
   function tell(text,seconds=3.1){
     message.textContent=text;notice.classList.add('kg-visible');noteUntil=state.clock+seconds;
@@ -104,6 +114,11 @@ export function startGame(host,{mission=0,sound=true,hero='naruto',build={},onRe
     if(state.clock>=noteUntil)notice.classList.remove('kg-visible');
     root.classList.toggle('kg-recharging',state.cooldown>.12);
     const charge=Math.round((state.charge||0)*100);
+    const label=charge>0?'蓄力中':state.cooldown>.12?'恢复中':'就绪';
+    if(moveLabel.textContent!==label)moveLabel.textContent=label;
+    const highJump=state.player.y+110>view.floor-view.h*.27;
+    root.classList.toggle('kg-high-jump',highJump);
+    root.classList.toggle('kg-near-end',highJump && state.player.x-state.camera>view.w*.52);
     if(charge!==lastCharge){
       lastCharge=charge;
       meter.setAttribute('aria-valuenow',String(charge));

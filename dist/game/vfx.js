@@ -20,6 +20,9 @@ export function combatArt() {
     gold:softDisc([[0,'rgba(255,252,188,.98)'],[.15,'rgba(255,206,52,.94)'],[.46,'rgba(255,158,13,.53)'],[.75,'rgba(246,104,18,.2)'],[1,'rgba(236,104,18,0)']]),
     ice:softDisc([[0,'rgba(240,255,255,1)'],[.19,'rgba(129,255,255,.98)'],[.43,'rgba(18,206,255,.78)'],[.7,'rgba(38,124,255,.3)'],[1,'rgba(24,124,250,0)']]),
     mint:softDisc([[0,'rgba(243,255,186,.93)'],[.28,'rgba(153,254,160,.73)'],[.64,'rgba(51,195,134,.28)'],[1,'rgba(36,180,126,0)']]),
+    jade:softDisc([[0,'#f3ffca'],[.24,'#85ffd9df'],[.6,'#16d19e80'],[1,'#19917300']]),
+    lotus:softDisc([[0,'#fff6d6'],[.26,'#ff9d45e8'],[.63,'#ff365487'],[1,'#d51b4200']]),
+    indigo:softDisc([[0,'#f6fcff'],[.23,'#a9baffef'],[.61,'#9743ec8c'],[1,'#6210c200']]),
     mist:softDisc([[0,'rgba(234,255,242,.72)'],[.4,'rgba(211,247,234,.55)'],[1,'rgba(185,235,230,0)']])
   };
   const grade=document.createElement('canvas');grade.width=2;grade.height=96;
@@ -82,7 +85,179 @@ export function cloakStrength(s) {
   return Math.max(.16+(s.power||0)*.055,entrance,clamp(s.cloak/.64),s.charge*.97,clamp(s.castFlare*2.0)*.77);
 }
 
-const roleGlow=(fx,hero)=>hero==='guy'?fx.mint:hero==='kakashi'?fx.ice:fx.gold;
+const legendEffects={
+  minato:{light:'gold',stroke:'#ffc139',highlight:'#fffac3',symbol:flashSeal},
+  hashirama:{light:'jade',stroke:'#55ebac',highlight:'#e6ffbc',symbol:woodDragon},
+  wukong:{light:'gold',stroke:'#ffa54e',highlight:'#fff0ab',symbol:cloudCurl},
+  nezha:{light:'lotus',stroke:'#ff5966',highlight:'#ffed8c',symbol:fireWheel},
+  erlang:{light:'indigo',stroke:'#bd9fff',highlight:'#d9f8ff',symbol:divineEye}
+};
+function roleGlow(fx,hero) {
+  if(hero==='guy')return fx.mint;
+  if(hero==='kakashi')return fx.ice;
+  return fx[legendEffects[hero]?.light || 'gold'];
+}
+
+// Draw each signature at a common radius so it can grow from a palm-sized
+// charge to a full projectile and fade into the corresponding impact.
+function flashSeal(c,t) {
+  for(let i=0;i<3;i++){
+    const a=t*3+i*TAU/3;
+    windBlade(c,0,0,21,21,0,a,1.6,1.9,'#ffbf20');
+    diamond(c,Math.cos(a)*19,Math.sin(a)*19,4,1.6,'#fff59a',a);
+  }
+  diamond(c,0,0,36,6,'#e88a1b',-.19);
+  diamond(c,0,0,32,3,'#fffcce',-.19);
+  diamond(c,0,0,27,4,'#fff985',1.38);
+  diamond(c,0,0,21,2,'#fff',1.38);
+}
+
+function woodDragon(c,t) {
+  c.save();c.translate(-2,Math.sin(t*10)*2);
+  for(const sign of [-1,1]){
+    c.save();c.scale(1,sign);
+    ribbon(c,[[-3,-8,3],[-10,-18,2.4],[-18,-19,1.7],[-25,-26,0]],'#f4d48b');
+    ribbon(c,[[-11,-18,1.5],[-10,-24,1.2],[-15,-30,0]],'#fdedb1');
+    ribbon(c,[[-3,-5,5],[-19,-14,4],[-31,-13,0]],'#8efbaf');
+    c.restore();
+  }
+  c.fillStyle='#125e55';c.strokeStyle='#b6fea6';c.lineWidth=2;
+  c.beginPath();c.moveTo(-19,-2);c.lineTo(-9,-15);c.lineTo(8,-10);c.lineTo(13,-4);
+  c.lineTo(23,-5);c.lineTo(26,2);c.lineTo(18,8);c.lineTo(3,6);c.lineTo(12,12);
+  c.lineTo(-2,16);c.lineTo(-20,8);c.closePath();c.fill();c.stroke();
+  diamond(c,4,-5,9,2.8,'#fff895',.19);
+  diamond(c,3,-5,2,1,'#ffffff',-.6);
+  diamond(c,18,1,2.8,1.2,'#54e2af',-.3);
+  ellipse(c,1,-1,19,8,.58,.35,2.3,'#60f4ad',2);
+  c.restore();
+}
+
+function cloudCurl(c,t) {
+  for(const [x,y,r] of [[-21,3,11],[-10,-7,12],[6,-5,15],[16,2,10],[0,6,12]]){
+    c.fillStyle='#ffcf66';c.beginPath();c.arc(x,y,r,0,TAU);c.fill();
+    ellipse(c,x,y,r,r,0,-2.8,-.25,'#fffada',2.8);
+  }
+  const spin=.45*Math.sin(t*7);
+  ellipse(c,6,-5,11,10,spin,-2.8,2.5,'#e46d24',2);
+  ellipse(c,4,-5,7,6,spin,-2.4,2.9,'#fffbed',2.6);
+  ellipse(c,-14,2,8,7,spin,-3.1,1.2,'#fa9232',2.1);
+  diamond(c,-5,13,30,2.5,'#fff4ba',-.07);
+}
+
+function fireWheel(c,t) {
+  c.save();c.rotate(t*6);
+  for(let i=0;i<8;i++){
+    c.rotate(TAU/8);
+    ribbon(c,[[17,0,2.5],[20,8,5],[26,11,2.2],[33,12,0]],'#f5364e');
+    ribbon(c,[[16,0,1],[21,6,2.4],[26,10,0]],'#ffdd53');
+    ribbon(c,[[3,0,.3],[11,3,1.9],[18,0,.8]],'#ffe582');
+  }
+  ellipse(c,0,0,17,17,0,0,TAU,'#d72947',6);
+  ellipse(c,0,0,17,17,0,0,TAU,'#ffcf40',3.5);
+  ellipse(c,0,0,16,16,0,0,TAU,'#fff8dc',1.6);
+  c.restore();
+}
+
+function divineEye(c,t) {
+  c.save();c.scale(1,.92+.08*Math.cos(7*t));
+  c.fillStyle='#432277';c.strokeStyle='#d4cdff';c.lineWidth=2;
+  c.beginPath();c.moveTo(-28,0);c.quadraticCurveTo(-1,-25,28,0);
+  c.quadraticCurveTo(-1,25,-28,0);c.closePath();c.fill();c.stroke();
+  ellipse(c,0,0,9,9,0,0,TAU,'#bc8dff',3);
+  diamond(c,0,0,11,4,'#c6faff',Math.PI/2);
+  diamond(c,0,0,5,2,'#fff');
+  for(const sign of [-1,1]){
+    c.save();c.scale(1,sign);
+    ribbon(c,[[-27,-4,0],[-8,-16,1.6],[0,-22,2],[8,-16,1.6],[27,-4,0]],'#c8b2ff');
+    diamond(c,0,-23,5,2,'#fff',Math.PI/2);
+    c.restore();
+  }
+  c.restore();
+}
+
+function legendAura(c,s,fx,reduced,front,style) {
+  const p=s.player,t=reduced?0:s.clock,charge=s.charge;
+  const strength=cloakStrength(s),size=1+.08*s.power;
+  c.save();c.translate(p.x,-p.y);c.scale(p.face,1);
+  if(front){
+    const brightness=Math.max(charge,clamp(s.castFlare*2.5));
+    if(brightness>.02){
+      c.translate(34,-52);c.globalAlpha=.5+brightness*.5;
+      stamp(c,fx[style.light],0,0,79*size,61*size);
+      const k=(.25+brightness*.64)*size;c.scale(k,k);style.symbol(c,t);
+    }
+  }else{
+    c.globalAlpha=.3+.6*strength;
+    stamp(c,fx[style.light],0,-12,86*size,42+strength*58);
+    if(!reduced && strength>.21){
+      for(let i=0;i<3;i++){
+        const radius=26+strength*18+i*6, start=t*3+i*TAU/3;
+        windBlade(c,-5,-32+i*8,radius,11+i*3,-.36,start,3.3,1.1+strength,i===1?style.highlight:style.stroke);
+      }
+    }
+    if(!p.onGround && (s.hero==='wukong'||s.hero==='nezha')){
+      c.globalAlpha=.88;c.translate(2,0);
+      const scale=s.hero==='wukong'?.84:.43;
+      c.scale(scale,scale);style.symbol(c,t);
+    }
+  }
+  c.restore();
+}
+
+function legendShot(c,shot,t,fx,reduced,style){
+  const full=shot.power || 0, k=(.66+.65*full)*(1+shot.tier*.08);
+  const trail=Math.min(shot.age*shot.speed+10,(95+full*100)*k);
+  c.save();c.translate(shot.x,-shot.y);c.scale(shot.face,1);
+  c.rotate(-Math.atan2(shot.vy,shot.speed));
+  stamp(c,fx[style.light],-trail*.36,0,trail*1.43+50*k,62*k);
+  const straight=shot.hero==='minato'||shot.hero==='erlang';
+  const wood=shot.hero==='hashirama';
+  const turns=reduced?0:t*11;
+  for(let i=0;i<(reduced?2:4);i++){
+    const pts=[];
+    for(let j=0;j<=15;j++){
+      const u=j/15;
+      const shift=straight ? (i-1.5)*(5+u*4) :
+        Math.sin(turns+u*8+i*(wood?.42:1.38))*(11+u*10);
+      const width=wood && i===0?12:(i===0?4:1.8);
+      pts.push([-u*trail,shift*k,Math.pow(1-u,.7)*width*k]);
+    }
+    const color=wood && i===0?'#285e46':(i%2?style.highlight:style.stroke);
+    ribbon(c,pts,color);
+  }
+  if(straight)diamond(c,-trail*.38,0,trail*.66,2.1*k,'#fff');
+  if(shot.hero==='erlang'){
+    for(let i=1;i<=3;i++)ellipse(c,-trail*i*.25,0,5*k,(12+i*3)*k,.17,0,TAU,style.highlight,1.2*k);
+  }
+  c.scale(k,k);style.symbol(c,reduced?0:t);
+  c.restore();
+}
+
+function legendImpact(c,hit,u,radius,fx,reduced,style) {
+  c.globalAlpha=clamp((1-u)*1.7);
+  stamp(c,fx[style.light],0,0,radius*2.3,radius*1.65);
+  if(hit.hero==='hashirama'){
+    for(let i=-2;i<=2;i++){
+      const stretch=radius*(.8-.09*Math.abs(i));
+      const x=i*radius*.25;
+      ribbon(c,[[x*.6,radius*.37,1],[x,0,stretch*.10],[x*1.2-8,-stretch*.48,stretch*.06],[x*1.42+6,-stretch,0]],'#29795b');
+      diamond(c,x*1.42,-stretch*.8,stretch*.27,stretch*.082,style.highlight,i*.39-.55);
+    }
+  }
+  const count=reduced?4:hit.power?12:7;
+  for(let i=0;i<count;i++){
+    const a=i*TAU/count+hit.seed+(reduced?0:u*.45);
+    const distance=radius*(i%2?.62:.95);
+    const len=radius*(hit.hero==='minato'?.49:.24);
+    const width=radius*(hit.hero==='nezha'?.105:.04);
+    diamond(c,Math.cos(a)*distance,Math.sin(a)*distance,len,width,i%2?style.stroke:style.highlight,a);
+  }
+  const tilt=hit.hero==='erlang'?1.21:-.18;
+  ellipse(c,0,0,radius,radius*.51,tilt,0,TAU,style.highlight,2*(1-u)+.5);
+  if(hit.power){
+    const k=(1-u)*1.2;c.scale(k,k);style.symbol(c,reduced?0:u);
+  }
+}
 
 // Forked, angular strokes for lightning and broad, tapered brush arcs for kicks.
 function lightning(c,x0,y0,x1,y1,bend,phase,width=2){
@@ -110,6 +285,8 @@ function windBlade(c,x,y,rx,ry,tilt,start,sweep,width,color){
 }
 
 function roleAura(c,s,fx,reduced,front){
+  const style=legendEffects[s.hero];
+  if(style)return legendAura(c,s,fx,reduced,front,style);
   const p=s.player,lightningStyle=s.hero==='kakashi',a=cloakStrength(s),q=s.charge;
   const t=reduced?0:s.clock,phase=Math.floor(t*7)*.57,size=1+(s.power||0)*.08;
   c.save();c.translate(p.x,-p.y);c.scale(p.face,1);
@@ -164,7 +341,7 @@ export function reactiveLight(c,s,v,fx,reduced) {
     c.globalAlpha*=.76;stamp(c,stampImage,x,-h,spread*1.31,7+spread*.046);c.restore();
   }
   const p=s.player,a=cloakStrength(s);
-  const glow=roleGlow(fx,s.hero),skillGlow=s.hero==='guy'?fx.mint:fx.ice;
+  const glow=roleGlow(fx,s.hero),skillGlow=s.hero==='naruto'?fx.ice:glow;
   onSurface(p.x,p.y,43+a*52,.17+a*.6,glow);
   if(s.charge>.045)onSurface(p.x+p.face*32,p.y+45,57+s.charge*32,s.charge*.74,skillGlow);
   for(const shot of s.shots)onSurface(shot.x,shot.y,43+shot.power*65,.50+shot.power*.38,skillGlow);
@@ -312,6 +489,8 @@ export function auraFront(c,s,fx,reduced) {
 }
 
 export function projectile(c,shot,t,fx,reduced) {
+  const style=legendEffects[shot.hero];
+  if(style)return legendShot(c,shot,t,fx,reduced,style);
   const power=shot.power||0,r=(power?18+power*16:10.5)*(1+(shot.tier||0)*.07);
   if(shot.hero==='kakashi'||shot.hero==='guy'){
     const grow=Math.min(1,.30+shot.age*9),phase=reduced?0:Math.floor(t*8)*.81;
@@ -382,6 +561,11 @@ export function impactArt(c,hit,fx,reduced) {
   const u=clamp(hit.age/hit.life),w=hit.power||0,base=w?66+w*36:(hit.air?15:27);
   const radius=base*(.32+.75*(1-(1-u)**3))*(1+(hit.tier||0)*.065),fade=clamp((1-u)*2);
   c.save();c.translate(hit.x,-hit.y);c.scale(hit.face,1);
+  const style=legendEffects[hit.hero];
+  if(style){
+    legendImpact(c,hit,u,radius,fx,reduced,style);
+    c.restore();return;
+  }
   if(hit.hero==='kakashi'||hit.hero==='guy'){
     c.globalAlpha=fade;
     if(hit.hero==='kakashi'){

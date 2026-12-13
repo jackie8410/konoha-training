@@ -1,7 +1,17 @@
 const pickupScale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98];
 const floor = 0.0001;
 
-export function gameSound(enabled) {
+const signatureNotes = {
+  kakashi:[880,1320,1760],
+  guy:[185,247,370],
+  minato:[1175,1568,2349],
+  hashirama:[196,294,392],
+  wukong:[523,659,988],
+  nezha:[440,659,880],
+  erlang:[740,988,1480]
+};
+
+export function gameSound(enabled, hero='naruto') {
   let context, bus, output, air, closed = false;
   let lastLanding = -Infinity, lastImpact = -Infinity;
   let awakeningDeadline = 0;
@@ -133,6 +143,15 @@ export function gameSound(enabled) {
     if (context?.state !== 'running') {
       if (event === 'awakening') awakeningDeadline = performance.now() + 800;
       return;
+    }
+    const notes=signatureNotes[hero];
+    if(notes && (event==='cast'||event==='chargedCast')){
+      const full=event==='chargedCast';
+      const gap=hero==='minato'?.038:.068;
+      for(let i=0;i<(full?3:2);i++){
+        const pitch=notes[i];
+        tone(pitch,pitch*1.01,gap*i,full?.43:.19,full?.048:.03,i===0?'triangle':'sine');
+      }
     }
     switch (event) {
       case 'chargeCancel':

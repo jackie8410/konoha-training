@@ -1,6 +1,6 @@
-import {floorAt} from './levels.js';
-import {combatArt,hasImage,paintCell,cloakStrength,weather,reactiveLight,auraBehind,auraFront,manifestation,projectile,impactArt} from './vfx.js?v=3';
-import {fighterFor} from '../roster.js?v=3';
+import {floorAt} from './levels.js?v=4';
+import {combatArt,hasImage,paintCell,cloakStrength,weather,reactiveLight,auraBehind,auraFront,manifestation,projectile,impactArt} from './vfx.js?v=4';
+import {fighterFor} from '../roster.js?v=4';
 
 const TAU = Math.PI * 2;
 const ink = '#26353a';
@@ -12,11 +12,12 @@ const fighterAtlases=new Map();
 
 export function fighterSprite(fighter){
   if(!fighterAtlases.has(fighter.id)){
-    const sprite=new Image();
+    const sprite=new Image(),avatar=new Image();
     sprite.decoding='async';sprite.src=fighter.sprite;
-    fighterAtlases.set(fighter.id,sprite);
+    avatar.src=fighter.avatar;
+    fighterAtlases.set(fighter.id,{sprite,avatar});
   }
-  return fighterAtlases.get(fighter.id);
+  return fighterAtlases.get(fighter.id).sprite;
 }
 
 function random(seed) {
@@ -452,23 +453,13 @@ function naruto(c,p,t) {
   c.restore();
 }
 
-function standbyFighter(c,p,hero){
-  const mask=hero==='kakashi',skin='#ebbb89',green=mask?'#758369':'#3e824f';
-  c.save();c.translate(p.x,-p.y);c.scale(p.face,1);
-  line(c,-4,-32,-11,-4,mask?'#334453':'#435e40',10);line(c,4,-32,11,-5,green,10);
-  line(c,-11,-4,-6,-3,'#303637',5);line(c,11,-4,17,-3,'#303637',5);
-  polygon(c,[-9,-63,7,-64,12,-35,3,-27,-10,-31,-14,-46],green,ink,2);
-  line(c,7,-55,19,-46,green,7);line(c,19,-46,27,-47,skin,5);
-  oval(c,1,-72,12,13,skin,ink,1.8);
-  if(mask){
-    polygon(c,[-11,-71,-17,-83,-10,-83,-15,-94,-6,-89,-5,-100,1,-91,10,-96,8,-88,16,-85,10,-77],'#d7e3e5',ink);
-    polygon(c,[-12,-74,12,-77,11,-71,-11,-68],'#39516a',ink);
-    polygon(c,[-10,-68,13,-70,10,-61,0,-58,-9,-62],'#384851',ink);
-  }else{
-    oval(c,0,-78,14,10,'#263b32',ink);
-    line(c,-5,-72,2,-70,ink,3.6);line(c,6,-70,11,-71,ink,3.4);
-    line(c,-9,-14,-11,-6,'#e99254',8);line(c,9,-14,11,-6,'#e99254',8);
-  }
+function standbyFighter(c,p,fighter){
+  const {avatar}=fighterAtlases.get(fighter.id);
+  c.save();c.translate(p.x,-p.y-37);
+  oval(c,0,0,33,33,'#182637',fighter.color,3);
+  c.clip();
+  if(hasImage(avatar))c.drawImage(avatar,-32,-32,64,64);
+  else sparkle(c,0,0,19,fighter.color);
   c.restore();
 }
 
@@ -477,7 +468,7 @@ function drawNinja(c,p,t,options={}) {
   const fighter=options.fighter||fighterFor('naruto'), isNaruto=fighter.id==='naruto';
   const atlas=fighterSprite(fighter),normalReady=hasImage(atlas),goldReady=isNaruto&&hasImage(fx?.goldActions);
   if(!normalReady && !goldReady && (!isNaruto||!hasImage(fx?.cells))){
-    if(isNaruto)naruto(c,p,t);else standbyFighter(c,p,fighter.id);
+    if(isNaruto)naruto(c,p,t);else standbyFighter(c,p,fighter);
     return false;
   }
   const running=p.onGround&&Math.abs(p.vx)>22;

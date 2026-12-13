@@ -68,7 +68,12 @@
 .kd .kd-skill { background:#236068ee; color:#d3fff1; border-color:#b6efe2; }
 .kd .kd-guard { background:#304b5cea; color:#e5f7ff; }
 .kd .kd-held { transform:translateY(2px) scale(.97); border-color:white; box-shadow:0 0 0 2px #fbe8a77d; }
-.kd-cooling .kd-skill:not(.kd-held) { background:#435456ec; color:#c2c9bb; }
+.kd-cooling .kd-skill {
+  background: linear-gradient(#344647ed,#344647ed) padding-box,
+              conic-gradient(#87efdf var(--recharged),#47515a 0) border-box;
+  border-color:transparent; color:#e4ebe5; font-variant-numeric:tabular-nums;
+}
+.kd-cooling .kd-skill span { font-size:12px; line-height:1; }
 .kd-touch .kd-pads { display:flex; }
 .kd-touch .kd-legend { display:none; }
 .kd-touch .kd-skillbox { bottom:auto; top:12px; right:max(12px,env(safe-area-inset-right)); }
@@ -77,12 +82,19 @@
 .kd-dialog small { font:800 11px/1.2 "Courier New",monospace; letter-spacing:.12em; color:#e9bc80; }
 .kd-dialog h2 { margin:8px 0; font:700 33px/1.2 var(--brush,"KaiTi",serif); }
 .kd-dialog p { color:#cfdbd7; font-size:14px; margin:6px 0 20px; }
+.kd-dialog .kd-hint { margin-top:-9px; line-height:1.45; color:#f3cc8a; }
 .kd-dialog button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; border:1px solid #aeae917d; border-radius:8px; background:#33434a; padding:8px; font-weight:700; font-size:14px; }
 .kd-dialog button svg { width:17px; height:17px; }
 .kd-dialog button[data-duel-menu="continue"] { width:100%; background:#f0bb79; color:#292c26; border-color:#ffe3ac; font-size:16px; }
 .kd-dialog>div { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:9px; }
 .kd-dialog button[data-duel-menu="sound"] { margin-top:4px; background:transparent; border-color:transparent; font-size:13px; color:#d3d7c6; }
 .kd-paused .kd-pads,.kd-paused .kd-legend,.kd-paused .kd-skillbox { visibility:hidden; }
+.kd-loading .kd-pads,.kd-loading .kd-legend,.kd-loading .kd-skillbox,.kd-loading .kd-pause,.kd-loading canvas { visibility:hidden; }
+.kd-loading .kd-stage { background:radial-gradient(ellipse at 48% 35%,#324c57,#122133); }
+.kd-loading .kd-center { top:41%; }
+.kd-loading .kd-center b { font-size:clamp(24px,4vw,42px); }
+.kd-retry { position:absolute; top:60%; left:0; right:0; display:flex; justify-content:center; gap:12px; }
+.kd-retry button { border:1px solid #d6bb88; border-radius:8px; padding:11px 16px; color:#ffeabe; background:#192c38; }
 @media (pointer:coarse),(max-width:650px) {
   .kd-pads { display:flex; }
   .kd-legend { display:none; }
@@ -113,6 +125,10 @@
   .kd-numbers { gap:2px;font-size:8px; }
   .kd-actpad .kd-key { width:47px;height:47px; }.kd .kd-left,.kd .kd-right {width:47px;height:49px;}
 }
+@media (max-width:359px) {
+  .kd-numbers [data-energy-short] { display:none; }
+  .kd-name b { font-size:16px; }
+}
 @media (orientation:landscape) and (max-height:540px) {
   .kd-head { min-height:55px; padding-block:max(4px,env(safe-area-inset-top)) 4px; }
   .kd-face { width:38px; }.kd-name b{font-size:18px;}.kd-name{margin-bottom:1px;}.kd-clock b{font-size:23px;}
@@ -122,5 +138,7 @@
   .kd .kd-key { width:45px;height:45px; }.kd-key svg{width:19px;height:19px;}.kd-key span{font-size:10px;}
   .kd-skillbox { top:7px; }.kd-event { top:8px;font-size:12px; }
   .kd-dialog { padding-block:15px; }.kd-dialog p{margin-bottom:12px;}
+  .kd-dialog .kd-hint { margin-top:0; font-size:13px; }
+  .kd-dialog h2 { margin-block:3px; font-size:26px; }
 }
 @media (prefers-reduced-motion:reduce) { .kd-hp i,.kd-energy i{transition:none;} }

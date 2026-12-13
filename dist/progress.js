@@ -1,4 +1,4 @@
-import {FIGHTERS, DIFFICULTIES} from './roster.js?v=3';
+import {FIGHTERS, DIFFICULTIES} from './roster.js?v=4';
 
 export const COSTS = { power:[25,55,95], gear:[20,45,80] };
 export const REWARDS = { practice:2, pickup:2, flag:3, wood:3 };
@@ -13,6 +13,7 @@ function startingProfile(records) {
     hero:'naruto', wallet:carry, spent:0,
     earned:{legacy:carry, practice:0, mission:0, duel:0},
     builds:Object.fromEntries(Object.keys(FIGHTERS).map(id=>[id,{power:0,gear:0}])),
+    victories:Object.fromEntries(Object.keys(FIGHTERS).map(id=>[id,[]])),
     fights:DIFFICULTIES.map(()=>({played:0,won:0}))
   };
 }
@@ -24,6 +25,10 @@ function restore(raw,records) {
   for (const field of Object.keys(fresh.earned)) fresh.earned[field] = whole(raw.earned?.[field]);
   for (const id of Object.keys(FIGHTERS)) {
     for (const kind of Object.keys(COSTS)) fresh.builds[id][kind] = cap(raw.builds?.[id]?.[kind]);
+    const opponents=raw.victories?.[id];
+    if (Array.isArray(opponents)) {
+      fresh.victories[id]=Object.keys(FIGHTERS).filter(other=>other!==id && opponents.includes(other));
+    }
   }
   fresh.fights = fresh.fights.map((_,i)=>{
     const played = whole(raw.fights?.[i]?.played);
@@ -106,11 +111,15 @@ export async function openProgress(records) {
       if(!['practice','mission'].includes(source) || !whole(amount))return Promise.resolve(0);
       return queue(p=>credit(p,source,amount));
     },
-    settleFight(index,won) {
+    settleFight(index,won,hero,rival) {
       return queue(p=>{
         p.fights[index].played++;
         if(won)p.fights[index].won++;
-        return credit(p,'duel',won?DIFFICULTIES[index].win:DIFFICULTIES[index].loss);
+        const victories=p.victories[hero];
+        const firstWin=won && hero!==rival && !victories.includes(rival);
+        if(firstWin)victories.push(rival);
+        const reward=credit(p,'duel',won?DIFFICULTIES[index].win:DIFFICULTIES[index].loss);
+        return {reward,firstWin,count:victories.length};
       });
     },
     upgrade(id,kind,expectedRank){

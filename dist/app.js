@@ -1,6 +1,6 @@
-import {FIGHTERS, DIFFICULTIES, fighterFor} from './roster.js?v=3';
-import {openProgress, REWARDS, missionBonus} from './progress.js?v=3';
-import {uiIcon as icon, squadMarkup, workshopMarkup, arenaMarkup, careerSummary} from './career-ui.js?v=3';
+import {FIGHTERS, DIFFICULTIES, fighterFor} from './roster.js?v=4';
+import {openProgress, REWARDS, missionBonus} from './progress.js?v=4';
+import {uiIcon as icon, squadMarkup, workshopMarkup, arenaMarkup, careerSummary} from './career-ui.js?v=4';
 
 const missions = [
   { name: '森林铃铛', image: 'forest', category: '收集修行', difficulty: '入门', icon: 'bell', color: '#547447', description: '穿过林间树梢，收集金色铃铛。', objective: '沿路收集 8 个铃铛，向右跑到终点。高处的铃铛可以用二段跳够到。' },
@@ -36,13 +36,22 @@ function syncPlayer(profile) {
   const f=fighterFor(profile.hero), banner=$('.hero');
   banner.dataset.fighter=f.id;
   banner.style.setProperty('--hero-color',f.color);
-  $('.hero-art').src=f.heroArt; $('.hero-art').alt=f.name+'施展'+f.skill;
+  const art=$('.hero-art');
+  art.alt=f.name+'施展'+f.skill;
+  art.src=f.heroArt;
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    art.decode().then(()=>{
+      if(lastHero===f.id)art.animate([{opacity:.6,transform:'scale(1.035)'},{opacity:1,transform:'scale(1)'}],{duration:300,easing:'ease-out'});
+    }).catch(()=>{});
+  }
   $('#banner-name').textContent=f.name; $('#banner-mode').textContent=f.mode;
   $('#hero-title').innerHTML=f.title[0]+'<br><em>'+f.title[1]+'</em>';
   $('.hero-copy p').textContent=f.description;
   $('.avatar img').src=f.avatar; $('.player-name').textContent=f.name;
   $('.player').setAttribute('aria-label','查看修行记录和积分');
-  $('#squad-grid').innerHTML=squadMarkup(f.id);
+  const squad=$('#squad-grid');
+  if(!squad.childElementCount)squad.innerHTML=squadMarkup(f.id);
+  for(const button of squad.children)button.setAttribute('aria-pressed',String(button.dataset.fighter===f.id));
 }
 function save() {
   try { localStorage.setItem(storeKey, JSON.stringify({ sound, records })); }
@@ -61,7 +70,7 @@ function renderLobby() {
   document.querySelectorAll('.progress-sticks i').forEach((el, i) => el.classList.toggle('done', i < completed));
   $('#mission-grid').innerHTML = missions.map((m, i) => `
     <button class="mission-card" data-mission="${i}" style="--mission-color:${m.color}" aria-label="任务 ${i+1}，${m.name}，${m.difficulty}，查看任务">
-      <div class="mission-image"><img src="${img(m)}" alt="" width="900" height="360"><span class="mission-index">MISSION 0${i+1}</span></div>
+      <div class="mission-image"><img src="${img(m)}" alt="" width="900" height="360"><span class="mission-index">MISSION 0${i+1}</span>${records[i]?stars(records[i].stars):''}</div>
       <div class="mission-body">
         <div class="mission-meta">
           <span class="mission-category">${icon(m.icon)}${m.category}</span>
@@ -124,6 +133,7 @@ function guide() {
   openPanel('忍者手册', 'FIELD GUIDE', `<div class="guide-tabs" role="group" aria-label="选择操作方式">${tab('keys', 'keyboard', '键盘')}${tab('touch','phone','触屏')}</div>
     <div>${rows.map(([name, how]) => `<div class="guide-row"><strong>${name}</strong><span>${how}</span></div>`).join('')}</div>
     <div class="objective"><strong>星星怎么拿？</strong>　跑到终点得一星，收集至少一半得两星，全部收齐得三星。掉下去可以从最近的旗子继续。</div>
+    <div class="objective"><strong>胜印怎么拿？</strong>　用${f.shortName}打赢一位新对手，就能盖一枚胜印。每位角色能收集 7 枚，点大厅头像可以查看。</div>
     <div class="dialog-actions"><button class="btn primary" data-action="close">记住了</button></div>`);
 }
 async function showcase() {
@@ -134,7 +144,7 @@ async function showcase() {
   panel.classList.add('showcase');
   const dojo = content.querySelector('[data-dojo]');
   try {
-    const { startDojo } = await import('./game/dojo.js?v=3');
+    const { startDojo } = await import('./game/dojo.js?v=4');
     let practiceEarned=0;
     if (panel.open && dojo.isConnected) closeDojo = startDojo(dojo,sound,{
       hero:f.id, build, onHit:async()=>{
@@ -206,7 +216,7 @@ async function launch(index) {
   const f=fighterFor(career.state.hero),build={...career.state.builds[f.id]};
   let sessionEarned=0,ended=false, badgeTimer=0;
   try {
-    const { startGame } = await import('./game/index.js?v=3');
+    const { startGame } = await import('./game/index.js?v=4');
     revealGame();
     const badge=document.createElement('div');badge.className='field-points';badge.setAttribute('aria-live','polite');
     startGame(host, {
@@ -236,23 +246,34 @@ function showArena() {
   if(rivalId===hero)rivalId=Object.keys(FIGHTERS).find(id=>id!==hero);
   openPanel('对战练习','TRAINING ARENA',arenaMarkup(career.state,rivalId,difficulty),'arena');
 }
+function pickRival(){
+  const {hero,victories}=career.state;
+  const options=Object.keys(FIGHTERS).filter(id=>id!==hero && id!==rivalId);
+  const remaining=options.filter(id=>!victories[hero].includes(id));
+  const pool=remaining.length?remaining:options;
+  rivalId=pool[Math.floor(Math.random()*pool.length)];
+  showArena();
+}
 async function fight() {
   if(!beginGame())return;
   const f=fighterFor(career.state.hero),opponent=fighterFor(rivalId),level=difficulty,build={...career.state.builds[f.id]};
   let ended=false;
   try{
-    const {startDuel}=await import('./game/duel.js?v=3');
+    const {startDuel}=await import('./game/duel.js?v=4');
     revealGame();
     startDuel(host,{hero:f.id,opponent:opponent.id,difficulty:level,build,sound,onSoundChange:setSound,
       onExit:()=>{ended=true;leaveGame();showArena();},
       onFinish:async result=>{
         if(ended)return;ended=true;
-        const won=Boolean(result.won),reward=await career.settleFight(level,won);
+        const won=Boolean(result.won);
+        const {reward,firstWin,count}=await career.settleFight(level,won,f.id,opponent.id);
         leaveGame();
         openPanel(won?'对练胜出！':'试炼完成','SPARRING RESULT',`<div class="result-fighters"><img src="${f.avatar}" alt=""><strong>${f.name}</strong><i>VS</i><strong>${opponent.name}</strong><img src="${opponent.avatar}" alt=""></div>
           <p>${won?'你在':'你完成了'}${DIFFICULTIES[level].name}试炼${won?'中胜出！':'，下一场再试试格挡后的反击。'}</p>
           <div class="scoreboard"><div><b>${wholeStat(result.hits)}</b><small>有效命中</small></div><div><b>${wholeStat(result.score)}</b><small>对练得分</small></div><div><b>${formatTime(wholeStat(result.time))}</b><small>用时</small></div></div>
-          ${resultGrant(reward)}<div class="dialog-actions"><button class="btn secondary" data-action="arena">换个对手</button><button class="btn primary" data-action="shop">${icon('gear')}兑换强化</button></div>`);
+          ${resultGrant(reward)}
+          ${firstWin?`<div class="new-stamp"><b>胜</b><span>${f.shortName}赢得${opponent.shortName}的胜印！</span><strong>${count} / ${Object.keys(FIGHTERS).length-1}</strong></div>`:''}
+          <div class="dialog-actions result-actions"><button class="btn secondary" data-action="arena">换个对手</button><button class="btn secondary" data-action="shop">兑换强化</button><button class="btn primary" data-action="rematch" data-hero="${f.id}" data-rival="${opponent.id}">再来一场</button></div>`,'results');
       }
     });
   } catch(error){
@@ -269,8 +290,16 @@ document.addEventListener('click', async event => {
     const id=el.dataset.fighter||el.dataset.arenaHero;
     await career.select(id);
     if(el.dataset.arenaHero && panel.open && panelMode==='arena'){
-      showArena();content.querySelector(`[data-arena-hero="${id}"]`)?.focus({preventScroll:true});
+      content.querySelector(`[data-arena-hero="${id}"]`)?.focus({preventScroll:true});
     }else if(el.dataset.fighter){document.querySelector(`button[data-fighter="${id}"]`)?.focus({preventScroll:true});}
+    return;
+  }
+  if(el.dataset.challenge){
+    await career.select(el.dataset.challenge);
+    if(panel.open && panelMode==='records'){
+      rivalId=null;
+      pickRival();
+    }
     return;
   }
   if(el.dataset.shopHero){showShop(el.dataset.shopHero);content.querySelector(`[data-shop-hero="${shopHero}"]`).focus({preventScroll:true});return;}
@@ -296,7 +325,17 @@ document.addEventListener('click', async event => {
     case 'home': window.scrollTo({ top:0, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); break;
     case 'guide': guide(); break;
     case 'showcase': showcase(); break;
-    case 'arena': showArena(); break;
+    case 'arena':
+      if(panelMode==='shop' && panel.open && shopHero!==career.state.hero){
+        await career.select(shopHero);
+        if(!panel.open||panelMode!=='shop')return;
+      }
+      showArena(); break;
+    case 'shuffle': pickRival();content.querySelector('[data-action="shuffle"]').focus({preventScroll:true});break;
+    case 'rematch':
+      if(career.state.hero!==el.dataset.hero)await career.select(el.dataset.hero);
+      if(!panel.open || panelMode!=='results')return;
+      rivalId=el.dataset.rival;fight();break;
     case 'fight': fight(); break;
     case 'shop': showShop(); break;
     case 'records': showRecords(); break;
