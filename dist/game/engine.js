@@ -12,6 +12,8 @@ export function newRun(mission) {
     items:level.items.map(([x,y])=>({x,y,got:false})),
     dummies:level.training.map(x=>({x,broken:false})),shots:[],particles:[],
     cooldown:0,respawning:0,shake:0,result:null,echo:null,
+    charge:0,castHeld:0,castArmed:false,wasCasting:false,awakened:false,
+    cloak:0,castFlare:0,lighting:.62,manifestations:[],impacts:[],
     surfaces:[...level.ground,...level.ledges],dust:0
   };
 }
@@ -37,41 +39,97 @@ function collect(s,item,onEvent) {
   onEvent('pickup');
 }
 
-function cast(s,onEvent) {
+const chargeStart=.22, minimumRelease=.43, fullHold=.86;
+
+export function cancelCharge(s) {
+  s.charge=0;s.castHeld=0;s.castArmed=false;s.wasCasting=false;
+}
+
+function cast(s,onEvent,power=0) {
   const p=s.player;
-  p.cast=.38;s.cooldown=.7;
-  const x=p.x+p.face*27,y=p.y+44;
+  p.cast=power?.59:.35;s.cooldown=power?.69:.48;s.castFlare=power?.45:.20;
+  const x=p.x+p.face*39,y=p.y+52;
+  const speed=power?555+power*75:515, lifetime=power?.89+power*.12:.63;
   let vy=0;
   if(s.level.type==='seal') {
-    const ahead=s.items.filter(item=>!item.got && (item.x-x)*p.face>0 && (item.x-x)*p.face<326 && Math.abs(item.y-y)<88);
+    const ahead=s.items.filter(item=>!item.got && (item.x-x)*p.face>0 && (item.x-x)*p.face<speed*lifetime+5 && Math.abs(item.y-y)<(power?123:88));
     ahead.sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x));
-    if(ahead.length)vy=bounded((ahead[0].y-y)*515/Math.max(25,Math.abs(ahead[0].x-x)),-245,245);
+    if(ahead.length)vy=bounded((ahead[0].y-y)*speed/Math.max(25,Math.abs(ahead[0].x-x)),-245,245);
   }
-  s.shots.push({x,y,vy,face:p.face,life:.63});
-  burst(s,x,y,'star',5,['#9dfff3','#c8fff0'],3.3);
-  onEvent('cast');
+  s.shots.push({x,y,vy,speed,power,face:p.face,life:lifetime,age:0});
+  burst(s,x,y,'star',power?13:5,['#9dfff3','#fff2a1','#c8fff0'],power?5:3.3);
+  if(power){
+    s.cloak=2.8;s.shake=Math.max(s.shake,.35+power*.35);
+    for(let i=0;i<2;i++){
+      const life=.48+i*.12;
+      s.manifestations.push({...p,x:p.x+p.face*(i===0?-28:25),y:p.y+3+i*9,
+        age:0,max:life,side:i===0?-1:1,pose:i===0?1:4,cast:0,flash:0,squash:0});
+    }
+    for(let i=0;i<3;i++)ring(s,p.x-p.face*(4+i*8),p.y+2+i*2,'#ffd874',16+i*7);
+  }
+  onEvent(power?'chargedCast':'cast',{power});
+}
+
+function castInput(s,input,dt,onEvent) {
+  const held=Boolean(input.cast), pressed=Boolean(input.castTap)||(held&&!s.wasCasting);
+  input.castTap=false;
+  if(pressed && !s.wasCasting){
+    if(s.cooldown<=0)cast(s,onEvent);
+    s.castArmed=held;s.castHeld=0;s.charge=0;
+  }
+  if(held && s.castArmed){
+    const old=s.castHeld;s.castHeld+=dt;
+    s.charge=bounded((s.castHeld-chargeStart)/(fullHold-chargeStart),0,1);
+    if(old<chargeStart && s.castHeld>=chargeStart)onEvent('chargeStart');
+    if(s.charge>0)s.player.cast=Math.max(s.player.cast,.19);
+    if(s.castHeld>=fullHold){
+      cast(s,onEvent,1);
+      s.castArmed=false;s.charge=0;
+    }
+  }else if(held && !s.castArmed && s.castHeld>=fullHold && s.cooldown<=0){
+    cast(s,onEvent);s.cooldown=.7;
+  }else if(!held && s.wasCasting){
+    if(s.castArmed && s.castHeld>=minimumRelease)cast(s,onEvent,.45+.55*s.charge);
+    else if(s.castArmed && s.castHeld>=chargeStart)onEvent('chargeCancel');
+    cancelCharge(s);
+  }
+  s.wasCasting=held;
+}
+
+function impact(s,x,y,shot,onEvent,air=false){
+  const {face,power}=shot,life=power?(air?.49:.63):(air?.24:.36);
+  shot.life=0;shot.spent=true;
+  s.impacts.push({x,y,face,power,age:0,life,seed:(s.clock*37+x*.073)%10,air});
+  if(!air||power){
+    burst(s,x,y,'star',power?13:7,['#fff5af','#b0fff6','#54d7ff'],power?5:3.8);
+    s.shake=Math.max(s.shake,power?(air?.42:1):.34);
+    onEvent('chakraImpact',{power,air});
+  }
 }
 
 function projectiles(s,dt,onEvent) {
   for(const shot of s.shots){
     if(shot.life<=0)continue;
     const old=shot.x;
-    shot.x+=shot.face*515*dt;shot.y+=shot.vy*dt;shot.life-=dt;
+    shot.x+=shot.face*shot.speed*dt;shot.y+=shot.vy*dt;shot.life-=dt;shot.age+=dt;
     const min=Math.min(old,shot.x)-15, max=Math.max(old,shot.x)+15;
     if(s.level.type==='seal'){
       for(const item of s.items){
-        if(!item.got && item.x>=min-7 && item.x<=max+7 && Math.abs(item.y-shot.y)<38){
-          collect(s,item,onEvent);shot.life=0;break;
+        if(!item.got && item.x>=min-7 && item.x<=max+7 && Math.abs(item.y-shot.y)<38+shot.power*15){
+          collect(s,item,onEvent);impact(s,item.x,item.y,shot,onEvent);break;
         }
       }
     }
-    if(shot.life<=0)continue;
+    if(shot.life<=0){
+      if(!shot.spent)impact(s,shot.x,shot.y,shot,onEvent,true);
+      continue;
+    }
     for(const prop of s.dummies){
       const base=floorAt(s.level,prop.x);
-      if(prop.broken || prop.x<min-5 || prop.x>max+5 || Math.abs(base+36-shot.y)>37)continue;
-      prop.broken=true;s.broken++;s.shake=.5;shot.life=0;
+      if(prop.broken || prop.x<min-5 || prop.x>max+5 || Math.abs(base+36-shot.y)>37+shot.power*15)continue;
+      prop.broken=true;s.broken++;
       burst(s,prop.x,base+37,'splinter',14,['#a77c4a','#e3bb79','#826343'],7);
-      ring(s,prop.x,base+36,'#adf6eb',21);onEvent('wood');break;
+      ring(s,prop.x,base+36,'#adf6eb',21);onEvent('wood');impact(s,prop.x,base+37,shot,onEvent);break;
     }
   }
   s.shots=s.shots.filter(shot=>shot.life>0);
@@ -81,7 +139,7 @@ function recover(s,v,onEvent) {
   s.falls++;
   const p=s.player, x=s.flag<0?70:s.level.flags[s.flag];
   Object.assign(p,{x,y:floorAt(s.level,x),vx:0,vy:0,face:1,jumps:0,onGround:true,coyote:.12,flash:1.1,cast:0});
-  s.respawning=.28;s.shots.length=0;s.particles.length=0;s.echo=null;
+  s.respawning=.28;s.shots.length=0;s.particles.length=0;s.manifestations.length=0;s.impacts.length=0;s.echo=null;s.cloak=0;s.castFlare=0;cancelCharge(s);
   s.camera=bounded(x-v.w*.28,0,Math.max(0,s.level.finish+160-v.w));
   ring(s,x,p.y+25,'#e7f1b7',24);onEvent('recover');
 }
@@ -106,8 +164,7 @@ function motion(s,input,dt,onEvent) {
       onEvent(grounded?'jump':'double');
     }
   }
-  if((input.cast||input.castTap) && s.cooldown<=0){cast(s,onEvent);input.castTap=false;}
-  else input.castTap=false;
+  castInput(s,input,dt,onEvent);
   const previousY=p.y, wasGrounded=p.onGround, previousV=p.vy;
   p.x=bounded(p.x+p.vx*dt,14,s.level.finish+45);p.vy-=gravity*dt;p.y+=p.vy*dt;
   p.onGround=false;
@@ -137,12 +194,21 @@ function motion(s,input,dt,onEvent) {
 export function step(s,input,dt,v,onEvent=()=>{}) {
   if(s.result)return;
   dt=Math.max(0,Math.min(.025,dt));s.clock+=dt;s.elapsed+=dt;
+  if(!s.awakened){s.awakened=true;onEvent('awakening');}
+  s.cloak=Math.max(0,s.cloak-dt);s.castFlare=Math.max(0,s.castFlare-dt);
+  s.manifestations=s.manifestations.filter(e=>e.age<e.max);
+  for(const manifest of s.manifestations){manifest.age+=dt;}
+  s.impacts=s.impacts.filter(e=>e.age<e.life);
+  for(const hit of s.impacts){hit.age+=dt;}
   if(s.echo){s.echo.life-=dt;s.echo.y-=26*dt;if(s.echo.life<=0)s.echo=null;}
   const p=s.player;
   p.cast=Math.max(0,p.cast-dt);p.flash=Math.max(0,p.flash-dt);p.squash=Math.max(0,p.squash-dt);
   s.cooldown=Math.max(0,s.cooldown-dt);s.shake=Math.max(0,s.shake-dt*2.3);
   if(s.respawning>0)s.respawning-=dt;else motion(s,input,dt,onEvent);
   projectiles(s,dt,onEvent);
+  const impactLight=s.impacts.reduce((light,hit)=>Math.max(light,(1-hit.age/hit.life)*hit.power),0);
+  const targetLight=Math.max(bounded((1.65-s.clock)/.84,0,.62),s.charge*.94,bounded(s.cloak/1.05,0,.85),impactLight);
+  s.lighting+=(targetLight-s.lighting)*(1-Math.exp(-dt*(targetLight>s.lighting?8:3.4)));
   if(s.level.type!=='seal'){
     for(const item of s.items){
       if(!item.got && Math.abs(item.x-p.x)<26 && Math.abs(item.y-(p.y+37))<36)collect(s,item,onEvent);

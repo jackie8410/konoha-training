@@ -79,7 +79,14 @@ let selected = 0;
 let running = false;
 let lastLauncher = null;
 let lobbyScroll = 0;
+let closeDojo = null;
+function stopDojo() {
+  closeDojo?.();
+  closeDojo = null;
+  panel.classList.remove('showcase');
+}
 function openPanel(title, eyebrow, body) {
+  stopDojo();
   content.innerHTML = `<div class="dialog-top"><div><div class="panel-eyebrow">${eyebrow}</div><h2 id="panel-title">${title}</h2></div><button class="close-button" data-action="close" aria-label="关闭">${icon('cross')}</button></div><div class="dialog-body">${body}</div>`;
   if (!panel.open) panel.showModal();
   panel.scrollTop = 0;
@@ -87,12 +94,25 @@ function openPanel(title, eyebrow, body) {
 function guide() {
   const tab = (val, symbol, label) => `<button data-guide="${val}" aria-pressed="${guideMode === val}">${icon(symbol)}${label}</button>`;
   const rows = guideMode === 'keys'
-    ? [['左右移动', '<kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd>'], ['跳跃', '<kbd>空格</kbd> 或 <kbd>↑</kbd>，空中再按可二段跳'], ['螺旋丸', '面向目标，按 <kbd>J</kbd>'], ['暂停', '按 <kbd>Esc</kbd> 或点暂停按钮']]
-    : [['左右移动', '用左手按住屏幕左下方的方向键'], ['跳跃', '用右手点跳跃，空中再点一次可二段跳'], ['螺旋丸', '面向目标，点右下方的忍术键'], ['暂停', '点游戏画面右上方的暂停按钮']];
+    ? [['左右移动', '<kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd>'], ['跳跃', '<kbd>空格</kbd> 或 <kbd>↑</kbd>，空中再按可二段跳'], ['螺旋丸', '面向目标，轻点 <kbd>J</kbd>'], ['大玉螺旋丸', '按住 <kbd>J</kbd> 约一秒，蓄满自动释放'], ['暂停', '按 <kbd>Esc</kbd> 或点暂停按钮']]
+    : [['左右移动', '用左手按住屏幕左下方的方向键'], ['跳跃', '用右手点跳跃，空中再点一次可二段跳'], ['螺旋丸', '面向目标，轻点右下方的忍术键'], ['大玉螺旋丸', '按住忍术键约一秒，蓄满自动释放'], ['暂停', '点游戏画面右上方的暂停按钮']];
   openPanel('忍者手册', 'FIELD GUIDE', `<div class="guide-tabs" role="group" aria-label="选择操作方式">${tab('keys', 'keyboard', '键盘')}${tab('touch','phone','触屏')}</div>
     <div>${rows.map(([name, how]) => `<div class="guide-row"><strong>${name}</strong><span>${how}</span></div>`).join('')}</div>
     <div class="objective"><strong>星星怎么拿？</strong>　跑到终点得一星，收集至少一半得两星，全部收齐得三星。掉下去可以从最近的旗子继续。</div>
     <div class="dialog-actions"><button class="btn primary" data-action="close">记住了</button></div>`);
+}
+async function showcase() {
+  openPanel('忍术试放', 'NINJUTSU', `<div data-dojo><div class="dojo-frame"><canvas aria-label="鸣人在木叶训练场向木桩施展忍术"></canvas><div class="dojo-cutin" aria-hidden="true">大玉螺旋丸</div><output aria-live="polite">正在凝聚查克拉…</output></div>
+    <div class="dojo-controls"><button class="btn secondary" data-technique="quick" disabled>${icon('swirl')}螺旋丸</button><button class="btn primary" data-technique="charged" disabled>${icon('play')}大玉螺旋丸</button></div>
+    <p class="dojo-note">点选忍术即可试放。闯关时按住忍术键或 J 约一秒，就能释放大玉螺旋丸。</p></div>`);
+  panel.classList.add('showcase');
+  const dojo = content.querySelector('[data-dojo]');
+  try {
+    const { startDojo } = await import('./game/dojo.js?v=2');
+    if (panel.open && dojo.isConnected) closeDojo = startDojo(dojo,sound);
+  } catch {
+    if (panel.open && dojo.isConnected) openPanel('忍术试放', 'NINJUTSU', '<p>忍术画面暂时未能载入。</p><div class="dialog-actions"><button class="btn primary" data-action="showcase">重新载入</button></div>');
+  }
 }
 function showRecords() {
   const done = records.filter(Boolean).length;
@@ -137,7 +157,7 @@ async function launch(index) {
   running = true;
   if (panel.open) panel.close();
   try {
-    const { startGame } = await import('./game/index.js');
+    const { startGame } = await import('./game/index.js?v=2');
     $('#lobby').hidden = true;
     host.hidden = false;
     document.body.classList.add('playing');
@@ -165,6 +185,7 @@ document.addEventListener('click', event => {
   switch (el.dataset.action) {
     case 'home': window.scrollTo({ top:0, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); break;
     case 'guide': guide(); break;
+    case 'showcase': showcase(); break;
     case 'records': showRecords(); break;
     case 'close': panel.close(); break;
     case 'start': { const next = records.findIndex(r => !r); launch(next < 0 ? 0 : next); break; }
@@ -178,7 +199,17 @@ panel.addEventListener('click', event => {
   if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) panel.close();
 });
 panel.addEventListener('close', () => {
+  if (!panel.open) { stopDojo(); content.replaceChildren(); }
+  if (!panel.open && location.hash === '#jutsu') history.replaceState(null,'',location.pathname+location.search);
   if (!running && !panel.open && lastLauncher?.isConnected) lastLauncher.focus({ preventScroll:true });
 });
 renderLobby();
 renderSound();
+function openLinkedTechnique() {
+  if (!running && location.hash === '#jutsu' && !panel.classList.contains('showcase')) {
+    lastLauncher = $('[data-action="showcase"]');
+    showcase();
+  }
+}
+window.addEventListener('hashchange',openLinkedTechnique);
+openLinkedTechnique();

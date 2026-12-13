@@ -132,3 +132,35 @@
   .kg-notice { transition: none; }
   .kg-control { transition: none; }
 }
+
+.kg-head {
+  color: #fff7de;
+  background: linear-gradient(105deg,#171d2c,#232e3b 58%,#16232b);
+  border-color: #a77d3e;
+}
+.kg-title small { color: #e6c385; }
+.kg-title small i { background: #907448; }
+.kg-badge { overflow: hidden; width: 48px; height: 48px; border-radius: 50%; transform: none; border: 2px solid #fbc575; background: #132432; box-shadow: 0 0 0 2px #6f573c; }
+.kg-badge img { width: 100%; height: 100%; object-fit: cover; }
+.kg-head .kg-stat svg,.kg-head .kg-stat span { color: #bfcfd0; }
+.kg-head .kg-items svg { color: #ffc25d; }
+.kg-head .kg-pause { border-color: #8e9b9d; background: #2f3943; color: #fff0cc; box-shadow: 0 2px 0 #0f1922; }
+.kg-track { background: #283b40; }.kg-track i { background: linear-gradient(90deg,#f69137,#ffc761); }
+.kg-chakra { width: clamp(65px,10vw,150px); margin-right: auto; padding-left: 13px; border-left: 1px solid #5b6263; }
+.kg-chakra > span { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; line-height: 1; font-size: 12px; font-weight: 700; color: #c3d6d2; }
+.kg-chakra svg { width: 15px; height: 15px; color: #84e3e8; }
+.kg-chakra-track { height: 5px; overflow: hidden; border-radius: 3px; background: #43535c; }
+.kg-chakra-track i { display: block; height: 100%; background: linear-gradient(90deg,#4dcbd7,#d3ffff 65%,#ffca62); transform: scaleX(0); transform-origin: left; }
+.kg-charging .kg-chakra > span { color: #fff1c3; }
+.kg .kg-cast { position: relative; background: radial-gradient(circle at 40% 25%,#296f7a,#12323e 75%); border-color: #b9f1eb; }
+.kg-cast::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none; background: conic-gradient(#ffe58d var(--charge-degrees,0deg),transparent 0); mask: radial-gradient(closest-side,transparent calc(100% - 3px),#000 calc(100% - 2px)); }
+.kg-charging .kg-cast { box-shadow: 0 0 16px #81f4eb9c; }
+.kg-cutin { position: absolute; left: 0; top: clamp(12px,6%,45px); width: min(78%,820px); height: clamp(64px,16%,132px); display: flex; align-items: center; gap: 10px; padding: 0 clamp(15px,4vw,54px); color: #fff3d8; background: linear-gradient(90deg,#101a31ae,#10223960 35%,transparent 62%),url("../assets/awakening-cutin.webp") 50% 49%/cover; border-block: 3px solid #ffcd72; clip-path: polygon(0 7%,100% 0,96% 93%,0 100%); pointer-events: none; opacity: 0; transform: translateX(-9%); transition: opacity .16s, transform .22s ease-out; }
+.kg-cutin b { background: #fec164; color: #322419; font-size: 12px; padding: 2px 5px; border-radius: 2px; }
+.kg-cutin strong { font: 400 clamp(23px,3.6vw,48px)/1 var(--brush,serif); text-shadow: 1px 2px 4px #151822,0 0 10px #151822; white-space: nowrap; }
+.kg-unleashed .kg-cutin { opacity: 1; transform: translateX(0); }
+.kg-unleashed .kg-notice,.kg-paused .kg-cutin { opacity: 0; }
+@media(max-width:650px){.kg-badge{width:34px;height:34px}.kg-chakra{width:50px;padding-left:6px}.kg-chakra > span{font-size:10px}.kg-chakra svg{display:none}.kg-cutin{width:100%;height:clamp(62px,13%,94px);gap:6px;padding-left:10px}.kg-cutin b{font-size:10px}}
+@media(max-width:365px){.kg-chakra{width:35px;padding-left:3px}}
+@media(orientation:landscape) and (max-height:535px){.kg-badge{width:31px;height:31px}.kg-cutin{top:8px;width:min(69%,540px);height:55px}.kg-cutin strong{font-size:26px}}
+@media(prefers-reduced-motion:reduce){.kg-cutin{transition:none;transform:none}.kg-charging .kg-cast{box-shadow:none}}

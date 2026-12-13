@@ -1,8 +1,8 @@
-import {newRun,step} from './engine.js';
-import {drawScene,makeArt} from './art.js';
-import {gameSound} from './sound.js';
+import {newRun,step,cancelCharge} from './engine.js?v=2';
+import {drawScene,makeArt} from './art.js?v=2';
+import {gameSound} from './sound.js?v=2';
 
-const cssUrl=new URL('./game.css',import.meta.url).href;
+const cssUrl=new URL('./game.css?v=2',import.meta.url).href;
 if(![...document.styleSheets].some(sheet=>sheet.href===cssUrl)){
   const link=document.createElement('link');link.rel='stylesheet';link.href=cssUrl;document.head.append(link);
 }
@@ -29,23 +29,29 @@ const timer=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
 const keyActions={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyJ:'cast',KeyK:'cast'};
 const artCache=new Map();
 
+export function missionArt(mission) {
+  if(!artCache.has(mission))artCache.set(mission,makeArt(mission));
+  return artCache.get(mission);
+}
+
 export function startGame(host,{mission=0,sound=true,onExit=()=>{},onFinish=()=>{},onSoundChange=()=>{}}={}) {
   mission=Math.max(0,Math.min(2,Number(mission)|0));
   let state=newRun(mission), mode='playing', dead=false;
-  if(!artCache.has(mission))artCache.set(mission,makeArt(mission));
-  const art=artCache.get(mission), audio=gameSound(sound);
+  const art=missionArt(mission), audio=gameSound(sound);
   const abort=new AbortController(), listen=(el,event,fn,opts={})=>el.addEventListener(event,fn,{...opts,signal:abort.signal});
   const root=document.createElement('section');
   root.className='kg';root.tabIndex=-1;root.setAttribute('aria-label',state.level.name+'，横版修行游戏');
   const countIcon=['bell','scroll','seal'][mission];
   const btn=(key,symbol,title)=>'<button type="button" data-control="'+key+'" class="kg-control kg-'+key+'" aria-label="'+title+'">'+ico(symbol)+'<span>'+title+'</span></button>';
-  root.innerHTML='<header class="kg-head"><div class="kg-title"><div class="kg-badge">'+ico('leaf')+'</div><div><small>MISSION 0'+(mission+1)+' <i></i> '+state.level.place+'</small><h2>'+state.level.name+'</h2></div></div>'+
+  root.innerHTML='<header class="kg-head"><div class="kg-title"><div class="kg-badge"><img src="'+new URL('../assets/avatar-v2.webp',import.meta.url).href+'" alt=""></div><div><small>MISSION 0'+(mission+1)+' <i></i> '+state.level.place+'</small><h2>'+state.level.name+'</h2></div></div>'+
+    '<div class="kg-chakra" role="meter" aria-label="螺旋丸蓄力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>'+ico('seal')+'查克拉</span><div class="kg-chakra-track"><i></i></div></div>'+
     '<div class="kg-stats"><div class="kg-stat kg-items" aria-label="'+state.level.item+'">'+ico(countIcon)+'<b data-count>0</b><span>/ '+state.items.length+'</span></div>'+
     '<div class="kg-stat kg-time" aria-label="修行时间">'+ico('watch')+'<b data-time>0:00</b></div><button type="button" class="kg-pause" aria-label="暂停修行" title="暂停（Esc）">'+ico('pause')+'</button></div>'+
     '<div class="kg-track" role="progressbar" aria-label="关卡进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></header>'+
     '<div class="kg-stage"><canvas aria-label="鸣人的修行场景。向右移动，按空格或跳跃键越过缺口，按 J 或忍术键使用螺旋丸。"></canvas>'+
     '<div class="kg-notice" role="status"><span class="kg-notice-icon">'+ico(countIcon)+'</span><span data-message></span></div>'+
-    '<div class="kg-legend" aria-hidden="true"><span><kbd>←</kbd><kbd>→</kbd>移动</span><span><kbd>空格</kbd>二段跳</span><span><kbd>J</kbd>螺旋丸</span></div>'+
+    '<div class="kg-cutin" aria-hidden="true"><b>奥义</b><strong>大玉螺旋丸</strong></div>'+
+    '<div class="kg-legend" aria-hidden="true"><span><kbd>←</kbd><kbd>→</kbd>移动</span><span><kbd>空格</kbd>二段跳</span><span><kbd>J</kbd>长按蓄力</span></div>'+
     '<div class="kg-pads"><div class="kg-directions">'+btn('left','left','向左')+btn('right','right','向右')+'</div><div class="kg-actions">'+btn('cast','seal','忍术')+btn('jump','jump','跳跃')+'</div></div></div>'+
     '<div class="kg-shade" hidden><section role="dialog" aria-modal="true" aria-labelledby="kg-pause-title" class="kg-card"><div class="kg-pause-emblem">'+ico('pause')+'</div><small>TRAINING PAUSED</small><h2 id="kg-pause-title">修行暂停</h2>'+
     '<p>准备好后，从这里继续冒险。</p><button type="button" class="kg-primary" data-menu="continue">'+ico('play')+'继续修行</button><div class="kg-row"><button type="button" data-menu="restart">'+ico('restart')+'重新开始</button><button type="button" data-menu="exit">'+ico('return')+'返回大厅</button></div><button type="button" class="kg-sound" data-menu="sound"></button></section></div>';
@@ -54,7 +60,9 @@ export function startGame(host,{mission=0,sound=true,onExit=()=>{},onFinish=()=>
   if(!c){root.remove();throw new Error('Canvas 2D is unavailable');}
   const stage=$('.kg-stage'), pauseLayer=$('.kg-shade'), notice=$('.kg-notice'), message=$('[data-message]');
   const count=$('[data-count]'),clock=$('[data-time]'), track=$('.kg-track'), bar=$('.kg-track i');
+  const meter=$('.kg-chakra'), chargeBar=$('.kg-chakra-track i'), castButton=$('.kg-cast');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lastCharge=-1, cutinUntil=0;
   if(navigator.maxTouchPoints>0)root.classList.add('kg-has-touch');
   const view={w:800,h:480,floor:350,scale:1,dpr:1};
   let raf=0, previous=0, deltaPool=0, noteUntil=0, lastN=-1,lastSec=-1,lastProgress=-1, finishTimer=0;
@@ -90,6 +98,15 @@ export function startGame(host,{mission=0,sound=true,onExit=()=>{},onFinish=()=>
     if(progress!==lastProgress){bar.style.transform='scaleX('+progress/100+')';track.setAttribute('aria-valuenow',String(progress));lastProgress=progress;}
     if(state.clock>=noteUntil)notice.classList.remove('kg-visible');
     root.classList.toggle('kg-recharging',state.cooldown>.12);
+    const charge=Math.round((state.charge||0)*100);
+    if(charge!==lastCharge){
+      lastCharge=charge;
+      meter.setAttribute('aria-valuenow',String(charge));
+      chargeBar.style.transform='scaleX('+charge/100+')';
+      castButton.style.setProperty('--charge-degrees',charge*3.6+'deg');
+      root.classList.toggle('kg-charging',charge>0);
+    }
+    if(cutinUntil && state.clock>=cutinUntil){cutinUntil=0;root.classList.remove('kg-unleashed');}
   }
   function syncInput(){
     const actions=new Set([...heldKeys].map(code=>keyActions[code]).concat([...pointers.values()]));
@@ -97,7 +114,7 @@ export function startGame(host,{mission=0,sound=true,onExit=()=>{},onFinish=()=>
     for(const b of root.querySelectorAll('[data-control]'))b.classList.toggle('kg-held',actions.has(b.dataset.control));
   }
   function clearInput(){
-    heldKeys.clear();pointers.clear();input.jump=0;input.castTap=false;syncInput();
+    heldKeys.clear();pointers.clear();input.jump=0;input.castTap=false;cancelCharge(state);audio.cancelCharge();syncInput();
   }
   function trigger(action){
     audio.unlock();
@@ -106,7 +123,7 @@ export function startGame(host,{mission=0,sound=true,onExit=()=>{},onFinish=()=>
   }
   function pause(){
     if(mode!=='playing'||dead)return;
-    mode='paused';previous=0;deltaPool=0;clearInput();pauseLayer.hidden=false;
+    mode='paused';previous=0;deltaPool=0;clearInput();audio.pause();pauseLayer.hidden=false;
     root.classList.add('kg-paused');$('[data-menu="continue"]').focus({preventScroll:true});
   }
   function resume(){
@@ -115,7 +132,7 @@ export function startGame(host,{mission=0,sound=true,onExit=()=>{},onFinish=()=>
     audio.unlock();
   }
   function restart(){
-    state=newRun(mission);lastN=lastSec=lastProgress=-1;
+    state=newRun(mission);lastN=lastSec=lastProgress=lastCharge=-1;cutinUntil=0;root.classList.remove('kg-unleashed');
     clearInput();resume();tell(state.level.intro,4.7);updateHud();render();
   }
   function dispose(){
@@ -124,6 +141,10 @@ export function startGame(host,{mission=0,sound=true,onExit=()=>{},onFinish=()=>
   }
   function event(name){
     audio.play(name,state.collected);
+    if(name==='chargedCast'){
+      cutinUntil=state.clock+1.08;
+      root.classList.add('kg-unleashed');
+    }
     if(name==='flag')tell('修行旗已点亮，掉下去会从这里继续。',2.5);
     if(name==='recover')tell(state.flag>=0?'再试一次！已经回到最近的修行旗。':'再试一次！跑到边缘起跳，空中可以再跳一次。',3.5);
     if(name==='pickup'){
@@ -173,7 +194,11 @@ export function startGame(host,{mission=0,sound=true,onExit=()=>{},onFinish=()=>
       if(over==='left'||over==='right'){pointers.set(e.pointerId,over);syncInput();}
     });
     const release=e=>{if(pointers.delete(e.pointerId))syncInput();};
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(button,type,release);
+    listen(button,'pointerup',release);
+    for(const type of ['pointercancel','lostpointercapture'])listen(button,type,e=>{
+      if(pointers.get(e.pointerId)==='cast'){cancelCharge(state);audio.cancelCharge();input.castTap=false;}
+      release(e);
+    });
     listen(button,'click',e=>{
       if(e.detail!==0||mode!=='playing')return;
       trigger(action);

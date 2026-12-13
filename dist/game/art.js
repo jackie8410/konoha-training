@@ -1,4 +1,5 @@
 import {floorAt} from './levels.js';
+import {combatArt,hasImage,paintCell,cloakStrength,weather,reactiveLight,auraBehind,auraFront,manifestation,projectile,impactArt} from './vfx.js';
 
 const TAU = Math.PI * 2;
 const ink = '#26353a';
@@ -172,7 +173,7 @@ export function makeArt(mission) {
   terrain.src = new URL('../assets/'+theme+'-ground.webp',import.meta.url).href;
   if(!ninjaAtlas){ninjaAtlas=new Image();ninjaAtlas.src=new URL('../assets/naruto-actions.webp',import.meta.url).href;}
   if(!propAtlas){propAtlas=new Image();propAtlas.src=new URL('../assets/training-props.webp',import.meta.url).href;}
-  return {mountains,mid,near,backdrop,terrain,texture:earthTexture(mission)};
+  return {mountains,mid,near,backdrop,terrain,texture:earthTexture(mission),fx:combatArt()};
 }
 
 function tiled(c, canvas, view, camera, floor, parallax, yOffset = 0) {
@@ -441,22 +442,38 @@ function naruto(c,p,t) {
   c.restore();
 }
 
-function drawNinja(c,p,t) {
-  if(!ninjaAtlas?.complete || ninjaAtlas.naturalWidth<6){naruto(c,p,t);return false;}
+function drawNinja(c,p,t,options={}) {
+  const fx=options.fx, gold=options.gold||0;
+  const normalReady=hasImage(ninjaAtlas), goldReady=hasImage(fx?.goldActions);
+  if(!normalReady && !goldReady && !hasImage(fx?.cells)){naruto(c,p,t);return false;}
   const running=p.onGround&&Math.abs(p.vx)>22;
-  const phase=p.stride,cell=ninjaAtlas.naturalWidth/6;
+  const phase=p.stride;
   let pose=0;
   if(p.cast>.12)pose=5;
   else if(!p.onGround)pose=4;
   else if(running)pose=[1,2,3,2][Math.floor(phase*2/Math.PI)%4];
+  if(options.pose!==undefined)pose=options.pose;
   const land=p.squash||0;
   const rise=p.onGround?0:Math.max(0,Math.min(1,p.vy/450));
   const bob=running?-Math.abs(Math.sin(phase))*2.1:p.onGround?Math.sin(t*2.4)*.5:0;
   const sx=1+land*.29-rise*.021, sy=1-land*.36+rise*.035;
-  const size=106;
+  const size=106*(options.scale||1);
   c.save();c.translate(p.x,-p.y+bob+.9);c.scale(p.face*sx,sy);
   if(p.flash>0 && Math.floor(p.flash*12)%2===1)c.globalAlpha*=.73;
-  c.drawImage(ninjaAtlas,pose*cell,0,cell,ninjaAtlas.naturalHeight,-size*.5,-size*250/256,size,size);
+  if(options.awakePose && hasImage(fx?.cells)){
+    const sz=size*.99;
+    paintCell(c,fx,2,0,sz*(.5-482/512),sz);
+  }else{
+    const sprite=(sheet,alpha)=>{
+      const sw=sheet.naturalWidth/6;
+      c.save();c.globalAlpha*=alpha;
+      c.drawImage(sheet,pose*sw,0,sw,sheet.naturalHeight,-size*.5,-size*250/256,size,size);
+      c.restore();
+    };
+    if(normalReady&&(!goldReady||gold<.99))sprite(ninjaAtlas,1);
+    if(goldReady && (gold>.025||!normalReady))sprite(fx.goldActions,normalReady?gold:1);
+    if(!normalReady&&!goldReady)paintCell(c,fx,2,0,size*(.5-482/512),size);
+  }
   c.restore();return true;
 }
 
@@ -506,19 +523,6 @@ function collectible(c,item,kind,t) {
   if(kind!=='seal'){
     const a=t*1.8+item.x*.08;sparkle(c,Math.cos(a)*15,-5+Math.sin(a)*11,2.3+Math.sin(a)*.6,bright);
   }
-  c.restore();
-}
-
-function chakra(c,x,y,r,t,face) {
-  c.save();c.translate(x,y);c.scale(face,1);
-  glow(c,0,0,r*2.3,'rgba(67,224,246,.61)');
-  oval(c,0,0,r,r,'#53bfd4','#d0fff0',1.35);
-  oval(c,2,-1,r*.67,r*.68,'#7ae6df');oval(c,2,-1,r*.36,r*.38,'#d4fff2');
-  for(let i=0;i<3;i++){
-    c.save();c.rotate(t*8+i*TAU/3);c.strokeStyle=i===1?'#e1fff3':'#2b91b8';c.lineWidth=r*.11;c.beginPath();
-    c.ellipse(0,0,r*.98,r*.42,.32,-2.7,2.5);c.stroke();c.restore();
-  }
-  for(let i=0;i<3;i++)line(c,-r*(1.2+i*.1),(-.5+i*.47)*r,-r*(1.8+i*.29),(-.4+i*.45)*r,'rgba(164,255,244,.84)',1.6);
   c.restore();
 }
 
@@ -580,6 +584,7 @@ function foreground(c,s,v) {
 export function drawScene(c,s,v,art,reduced) {
   c.lineJoin='round';c.lineCap='round';
   skyScene(c,s,v,art);
+  weather(c,s,v,art.fx,reduced);
   c.save();
   if(!reduced && s.shake>0)c.translate(Math.sin(s.clock*85)*s.shake*2,Math.cos(s.clock*93)*s.shake*1.4);
   c.translate(-s.camera,v.floor);
@@ -587,18 +592,24 @@ export function drawScene(c,s,v,art,reduced) {
   for(let i=0;i<s.level.flags.length;i++){const x=s.level.flags[i];if(visible(x))flag(c,x,floorAt(s.level,x),i<=s.flag,s.clock);}
   if(visible(s.level.finish))gate(c,s.level.finish,floorAt(s.level,s.level.finish),s.clock);
   ground(c,s,v,art);
+  reactiveLight(c,s,v,art.fx,reduced);
   for(const prop of s.dummies)if(visible(prop.x))dummy(c,prop.x,floorAt(s.level,prop.x),prop.broken);
   for(const item of s.items)if(!item.got && visible(item.x))collectible(c,item,s.level.type,s.clock);
   const p=s.player, floor=floorAt(s.level,p.x);
   if(floor!==null && p.y>=floor-1) {
     const alt=p.y-floor;oval(c,p.x,-floor+1,Math.max(6,15-alt*.04),2.8,'rgba(35,48,39,.28)');
   }
+  const strength=cloakStrength(s),gold=Math.max(0,(strength-.19)/.81);
+  auraBehind(c,s,v,art.fx,reduced,floor);
+  for(const clone of s.manifestations)manifestation(c,s,clone,art.fx,drawNinja,reduced);
   if(s.echo && !reduced){
-    c.save();c.globalAlpha=Math.min(.52,s.echo.life*1.7);drawNinja(c,s.echo,s.clock);c.restore();
+    c.save();c.globalAlpha=Math.min(.58,s.echo.life*1.7);drawNinja(c,s.echo,s.clock,{fx:art.fx,gold:.91});c.restore();
   }
-  const atlasReady=drawNinja(c,p,s.clock);
-  if(!atlasReady&&p.cast>.14)chakra(c,p.x+p.face*26,-p.y-43,6+p.cast*10,s.clock,p.face);
-  for(const shot of s.shots)if(visible(shot.x))chakra(c,shot.x,-shot.y,10.5+Math.sin(s.clock*16)*.9,s.clock,shot.face);
+  const awakePose=p.onGround && Math.abs(p.vx)<25 && s.clock<.7 && p.cast<.04;
+  drawNinja(c,p,s.clock,{fx:art.fx,gold,awakePose});
+  auraFront(c,s,art.fx,reduced);
+  for(const shot of s.shots)if(visible(shot.x))projectile(c,shot,s.clock,art.fx,reduced);
+  for(const hit of s.impacts)if(visible(hit.x))impactArt(c,hit,art.fx,reduced);
   for(const q of s.particles){
     const f=Math.max(0,Math.min(1,q.life/q.max));
     c.globalAlpha=f;

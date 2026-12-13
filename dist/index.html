@@ -7,13 +7,13 @@
   <meta name="description" content="扮演漩涡鸣人，跳过木叶村的屋顶、收集铃铛，挑战三场忍者修行。支持键盘和触屏。">
   <title>木叶修行录 · 鸣人的忍者冒险</title>
   <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
-  <link rel="preload" as="image" href="./assets/hero.webp" fetchpriority="high">
-  <link rel="preload" as="font" href="./assets/mission-brush.ttf" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./game/game.css">
-  <link rel="modulepreload" href="./game/index.js">
+  <link rel="preload" as="image" href="./assets/hero-v2.webp" fetchpriority="high">
+  <link rel="preload" as="font" href="./assets/mission-brush.ttf?v=2" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="./style.css?v=2">
+  <link rel="stylesheet" href="./game/game.css?v=2">
+  <link rel="modulepreload" href="./game/index.js?v=2">
   <link rel="prefetch" as="image" href="./assets/naruto-actions.webp">
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=2"></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="svg-library" aria-hidden="true">
@@ -52,21 +52,22 @@
         <div class="player-tools">
           <button id="sound" class="sound-button" aria-label="关闭音效" title="关闭音效" aria-pressed="true"><svg class="icon"><use href="#i-volume"/></svg></button>
           <span class="player-divider"></span>
-          <button class="player" data-action="records" aria-label="查看漩涡鸣人的修行记录"><span class="avatar"><img src="./assets/avatar.webp" alt="" width="44" height="44"></span><span class="player-name">漩涡鸣人</span></button>
+          <button class="player" data-action="records" aria-label="查看漩涡鸣人的修行记录"><span class="avatar"><img src="./assets/avatar-v2.webp" alt="" width="44" height="44"></span><span class="player-name">漩涡鸣人</span></button>
         </div>
       </div>
     </header>
     <main class="container main" id="home">
       <section class="hero" aria-labelledby="hero-title">
-        <img class="hero-art" src="./assets/hero.webp" fetchpriority="high" alt="">
+        <img class="hero-art" src="./assets/hero-v2.webp" fetchpriority="high" alt="鸣人披着金色查克拉外衣，掌中凝出蓝白色螺旋丸">
         <div class="hero-wash"></div>
+        <div class="hero-embers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="hero-copy">
-          <span class="series-label"><svg class="icon"><use href="#i-leaf"/></svg> 木叶隐村 <i></i> 单人冒险</span>
-          <h1 id="hero-title">鸣人<span class="title-comma">，</span><br><em>出发！</em></h1>
-          <p>跟着鸣人穿过森林与屋顶，<wbr>完成你的忍者修行。</p>
+          <span class="series-label"><svg class="icon"><use href="#i-leaf"/></svg> 漩涡鸣人 <i></i> 查克拉模式</span>
+          <h1 id="hero-title">九尾<br><em>觉醒！</em></h1>
+          <p>披上金色查克拉外衣，<wbr>释放你的大玉螺旋丸。</p>
           <div class="hero-actions">
             <button class="btn primary" data-action="start"><svg class="icon"><use href="#i-play"/></svg><span>开始修行</span></button>
-            <button class="btn secondary" data-action="guide"><svg class="icon"><use href="#i-pad"/></svg>操作指南</button>
+            <button class="btn secondary" data-action="showcase"><svg class="icon"><use href="#i-swirl"/></svg>试放忍术</button>
           </div>
         </div>
       </section>
